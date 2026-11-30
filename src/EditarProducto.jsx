@@ -15,6 +15,7 @@ import {
 import CatalogDialog from "./CatalogDialog";
 import ImagenProducto from "./ImagenProducto";
 import CampoUnidadBase from "./CampoUnidadBase";
+import { TIPO_LIBRO, TIPO_PRODUCTO, esLibro, payloadCambioTipo, mensajeErrorProducto } from "./lib/libros";
 import "./producto.css";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -55,7 +56,21 @@ export default function EditarProducto({ producto, onClose, onGuardado, onElimin
     precio_mayoreo: producto.precio_mayoreo ?? "",
     precio_institucion: producto.precio_institucion ?? "",
     precio_corporativo: producto.precio_corporativo ?? "",
+    libro_autor: producto.libro_autor || "",
+    libro_edicion: producto.libro_edicion || "",
+    libro_categoria_id: producto.libro_categoria_id != null ? String(producto.libro_categoria_id) : "",
   });
+
+  // Tipo de artículo (producto | libro). Un libro solo tiene precio retail.
+  const [tipo, setTipo] = useState(producto.tipo || TIPO_PRODUCTO);
+  const libro = tipo === TIPO_LIBRO;
+  const [categoriasLibro, setCategoriasLibro] = useState([]);
+  const [cambioTipo, setCambioTipo] = useState(null); // { destino, categoriaId }
+  const [cambiandoTipo, setCambiandoTipo] = useState(false);
+  useEffect(() => {
+    supabase.from("libro_categoria").select("id, nombre").eq("activo", true).order("orden")
+      .then(({ data }) => setCategoriasLibro(data || []));
+  }, []);
 
   const [presentaciones, setPresentaciones] = useState([]);
   const [identificadores, setIdentificadores] = useState([]);
@@ -224,13 +239,20 @@ export default function EditarProducto({ producto, onClose, onGuardado, onElimin
   // ── Guardar datos básicos + precios ──
   async function guardarDatos() {
     if (!form.nombre.trim()) { show("El nombre es obligatorio", "err"); return; }
+    if (libro && !form.libro_categoria_id) { show("Elegí una categoría", "err"); return; }
     setGuardando(true);
     const payload = {
       nombre: form.nombre.trim(),
       marca: form.marca.trim() || null,
       sku_interno: form.sku_interno.trim() || null,
       actualizado_en: new Date().toISOString(),
-      ...(esAdmin ? {
+      ...(libro ? {
+        libro_categoria_id: Number(form.libro_categoria_id),
+        libro_autor: form.libro_autor.trim() || null,
+        libro_edicion: form.libro_edicion.trim() || null,
+      } : {}),
+      ...(esAdmin && libro ? { precio_base: form.precio_base === "" ? null : Number(form.precio_base) } : {}),
+      ...(esAdmin && !libro ? {
         precio_base: form.precio_base === "" ? null : Number(form.precio_base),
         precio_mayoreo: form.precio_mayoreo === "" ? null : Number(form.precio_mayoreo),
         precio_institucion: form.precio_institucion === "" ? null : Number(form.precio_institucion),
@@ -241,12 +263,35 @@ export default function EditarProducto({ producto, onClose, onGuardado, onElimin
     setGuardando(false);
     if (error) {
       show(
-        error.message.includes("sku_interno") ? "Ese SKU ya existe en otro producto"
+        error.message.includes("producto_libro_coherente") ? mensajeErrorProducto(error)
+        : error.message.includes("sku_interno") ? "Ese SKU ya existe en otro producto"
         : error.message.includes("rol admin") ? "Los precios solo los puede cambiar un administrador"
         : "Error al guardar", "err");
       return;
     }
     show("Cambios guardados");
+    onGuardado?.(payload);
+  }
+
+  // ── Cambiar de tipo (solo admin): UN solo update, para que la constraint
+  // producto_libro_coherente pase (precios de canal a NULL + tipo + categoría).
+  async function confirmarCambioTipo() {
+    const { destino, categoriaId } = cambioTipo;
+    if (destino === TIPO_LIBRO && !categoriaId) { show("Elegí la categoría del libro", "err"); return; }
+    setCambiandoTipo(true);
+    const cambios = payloadCambioTipo(destino, {
+      categoriaId, autor: form.libro_autor, edicion: form.libro_edicion,
+    });
+    const payload = { ...cambios, actualizado_en: new Date().toISOString() };
+    const { error } = await supabase.from("producto").update(payload).eq("id", producto.id);
+    setCambiandoTipo(false);
+    if (error) { show(mensajeErrorProducto(error, "cambiar el tipo"), "err"); return; }
+    setTipo(destino);
+    setForm(f => destino === TIPO_LIBRO
+      ? { ...f, precio_mayoreo: "", precio_institucion: "", precio_corporativo: "", libro_categoria_id: String(categoriaId) }
+      : { ...f, libro_categoria_id: "", libro_autor: "", libro_edicion: "" });
+    setCambioTipo(null);
+    show(destino === TIPO_LIBRO ? "Ahora es un libro" : "Ahora es un producto");
     onGuardado?.(payload);
   }
 
@@ -591,7 +636,7 @@ export default function EditarProducto({ producto, onClose, onGuardado, onElimin
             <div className="space-y-3">
               <Campo label="Nombre" value={form.nombre} onChange={v => setForm(f => ({ ...f, nombre: v }))} />
               <div className="grid grid-cols-2 gap-3">
-                <Campo label="Marca" value={form.marca} onChange={v => setForm(f => ({ ...f, marca: v }))} />
+                <Campo label={libro ? "Editorial" : "Marca"} value={form.marca} onChange={v => setForm(f => ({ ...f, marca: v }))} />
                 <div>
                   <span className="mb-1 block text-xs font-medium text-slate-600">Unidad base</span>
                   <button type="button" onClick={() => setSeccion("presentaciones")}
@@ -603,6 +648,57 @@ export default function EditarProducto({ producto, onClose, onGuardado, onElimin
               </div>
               <Campo label="SKU interno" value={form.sku_interno} onChange={v => setForm(f => ({ ...f, sku_interno: v }))}
                 placeholder="Opcional" />
+              {libro && (
+                <>
+                  <div>
+                    <label htmlFor="ep-categoria" className="mb-1 block text-xs font-medium text-slate-600">Categoría *</label>
+                    <select id="ep-categoria" value={form.libro_categoria_id}
+                      onChange={e => setForm(f => ({ ...f, libro_categoria_id: e.target.value }))}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-500 focus:outline-none">
+                      <option value="">Elegí una categoría</option>
+                      {categoriasLibro.map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+                    </select>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <Campo label="Autor" value={form.libro_autor} onChange={v => setForm(f => ({ ...f, libro_autor: v }))} placeholder="Opcional" />
+                    <Campo label="Año / edición" value={form.libro_edicion} onChange={v => setForm(f => ({ ...f, libro_edicion: v }))} placeholder="Opcional" />
+                  </div>
+                  <span className="inline-block rounded-full bg-violet-100 px-2.5 py-1 text-xs font-medium text-violet-800">Libro · Grupo: Libros</span>
+                </>
+              )}
+              {esAdmin && (
+                <div>
+                  {!cambioTipo ? (
+                    <button type="button" className="text-xs font-medium text-blue-600 hover:text-blue-700"
+                      onClick={() => setCambioTipo({ destino: libro ? TIPO_PRODUCTO : TIPO_LIBRO, categoriaId: "" })}>
+                      {libro ? "Cambiar a producto" : "Cambiar a libro"}
+                    </button>
+                  ) : (
+                    <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                      {cambioTipo.destino === TIPO_LIBRO ? (
+                        <>
+                          <p>Al convertirlo en libro se borrarán los precios de mayoreo, institucional, corporativo y municipal. Solo quedará el precio de venta.</p>
+                          <select aria-label="Categoría del libro" value={cambioTipo.categoriaId}
+                            onChange={e => setCambioTipo(c => ({ ...c, categoriaId: e.target.value }))}
+                            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+                            <option value="">Elegí una categoría</option>
+                            {categoriasLibro.map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+                          </select>
+                        </>
+                      ) : (
+                        <p>Al convertirlo en producto se borrarán la categoría, el autor y la edición del libro. Los precios de canal se cargan después.</p>
+                      )}
+                      <div className="flex gap-3">
+                        <button type="button" onClick={confirmarCambioTipo} disabled={cambiandoTipo}
+                          className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50">
+                          {cambiandoTipo ? "Cambiando…" : cambioTipo.destino === TIPO_LIBRO ? "Convertir en libro" : "Convertir en producto"}
+                        </button>
+                        <button type="button" onClick={() => setCambioTipo(null)} className="text-xs text-slate-600 underline">Cancelar</button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </section>
 
@@ -615,15 +711,27 @@ export default function EditarProducto({ producto, onClose, onGuardado, onElimin
                 <CampoPrecio
                   icono={Store} label="Tienda (Retail)" nota="Canal retail del POS"
                   value={form.precio_base} onChange={v => setForm(f => ({ ...f, precio_base: v }))} />
-                <CampoPrecio
-                  icono={Users} label="Mayoreo" nota="Interno"
-                  value={form.precio_mayoreo} onChange={v => setForm(f => ({ ...f, precio_mayoreo: v }))} />
-                <CampoPrecio
-                  icono={Building2} label="Instituciones" nota="Interno"
-                  value={form.precio_institucion} onChange={v => setForm(f => ({ ...f, precio_institucion: v }))} />
-                <CampoPrecio
-                  icono={Briefcase} label="Corporativo" nota="Interno"
-                  value={form.precio_corporativo} onChange={v => setForm(f => ({ ...f, precio_corporativo: v }))} />
+                {libro ? (
+                  ["Mayoreo", "Instituciones", "Corporativo"].map(canal => (
+                    <div key={canal} className="flex items-center gap-3 rounded-lg border border-dashed border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-400">
+                      <Lock size={14} className="shrink-0" />
+                      <span className="flex-1">{canal}</span>
+                      <span className="text-xs">No aplica · usan el precio de venta</span>
+                    </div>
+                  ))
+                ) : (
+                  <>
+                    <CampoPrecio
+                      icono={Users} label="Mayoreo" nota="Interno"
+                      value={form.precio_mayoreo} onChange={v => setForm(f => ({ ...f, precio_mayoreo: v }))} />
+                    <CampoPrecio
+                      icono={Building2} label="Instituciones" nota="Interno"
+                      value={form.precio_institucion} onChange={v => setForm(f => ({ ...f, precio_institucion: v }))} />
+                    <CampoPrecio
+                      icono={Briefcase} label="Corporativo" nota="Interno"
+                      value={form.precio_corporativo} onChange={v => setForm(f => ({ ...f, precio_corporativo: v }))} />
+                  </>
+                )}
               </div>
             ) : (
               <div className="flex items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-500">
@@ -1124,6 +1232,15 @@ function CampoPrecio({ icono: Icono, label, nota, value, onChange }) {
 // ─── Carrusel de precios (solo lectura, para el preview) ─────────────────────
 
 export function CarruselPrecios({ producto }) {
+  if (esLibro(producto)) {
+    const valor = producto.precio_base;
+    return (
+      <dl className="product-price-grid" aria-label="Precios por canal">
+        <div><dt><Store size={14} />Tienda</dt><dd>{valor == null || valor === "" ? "—" : new Intl.NumberFormat("es-BO", { style: "currency", currency: "BOB" }).format(valor)}</dd></div>
+        <div><dt>Otros canales</dt><dd>Solo retail · con descuento</dd></div>
+      </dl>
+    );
+  }
   const precios = [
     { label: "Tienda", valor: producto.precio_base, icono: Store, badge: "Retail" },
     { label: "Mayoreo", valor: producto.precio_mayoreo, icono: Users, badge: "Interno" },

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, useMemo, createContext, useContext } from "react";
 import { supabase } from "./supabaseClient";
 import {
   Search, LayoutGrid, List, Package, X, Tag, MapPin, Barcode,
@@ -22,6 +22,44 @@ import CatalogDialog from "./CatalogDialog";
 import EtiquetasDialog from "./EtiquetasDialog";
 import "./catalogo.css";
 import { etiquetaUbicacion } from "./lib/ubicacionTexto";
+import { esLibro, lineaLibro, aplicarFiltroLibros } from "./lib/libros";
+
+// Nombres de categoría de libro (id -> nombre), cargados una vez en CatalogoApp.
+const CategoriasLibroContext = createContext(new Map());
+
+// Etiqueta corta para los chips de categoría.
+const CHIP_CATEGORIA = { "Libros de colorear": "Colorear", "Colorear para adultos": "Colorear adultos" };
+
+const SELECT_PRODUCTO = "id, nombre, sku_interno, marca, unidad_base, precio_base, precio_mayoreo, precio_institucion, precio_corporativo, shopify_variant_id, imagen_url, imagen_miniatura_url, tipo, libro_categoria_id, libro_autor";
+
+// ISBN (identificador 'barra' de la presentación base) de los libros dados.
+async function cargarIsbn(libros) {
+  const ids = libros.filter(esLibro).map(p => p.id);
+  if (ids.length === 0) return;
+  const { data } = await supabase
+    .from("presentacion")
+    .select("producto_id, identificador(valor, tipo)")
+    .in("producto_id", ids)
+    .eq("es_base", true);
+  const mapa = new Map();
+  for (const r of data || []) {
+    const barra = (r.identificador || []).find(i => i.tipo === "barra");
+    if (barra) mapa.set(r.producto_id, barra.valor);
+  }
+  for (const p of libros) if (esLibro(p)) p.isbn = mapa.get(p.id) || null;
+}
+
+// Marca "Libro" + "Categoría · Editorial" + ISBN para las tarjetas/filas de libros.
+function InfoLibro({ p }) {
+  const categorias = useContext(CategoriasLibroContext);
+  return (
+    <div className="mt-0.5 space-y-0.5">
+      <span className="inline-block rounded-full bg-violet-100 px-2 py-0.5 text-xs font-medium text-violet-800">Libro</span>
+      <p className="truncate text-xs text-slate-500">{lineaLibro(p, categorias) || "\u00a0"}</p>
+      <p className="truncate text-xs text-slate-400">{p.isbn ? `ISBN ${p.isbn}` : "Sin ISBN"}</p>
+    </div>
+  );
+}
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -672,7 +710,7 @@ function TarjetaGaleria({ p, mostrarAtributos, onClick, onEditar }) {
   return (
     <article className="catalog-card">
       <div className="catalog-card-media">
-        <ImagenProducto ampliable url={p.imagen_url} nombre={p.nombre}
+        <ImagenProducto ampliable url={p.imagen_miniatura_url || p.imagen_url} urlCompleta={p.imagen_url} nombre={p.nombre}
           className="h-full w-full" />
         {!mapeado && (
           <span className="catalog-mapping-badge">
@@ -683,11 +721,12 @@ function TarjetaGaleria({ p, mostrarAtributos, onClick, onEditar }) {
       <button type="button" className="product-image-expand catalog-product-edit" onClick={onEditar} aria-label={`Editar ${p.nombre}`} title="Editar producto"><Pencil size={15} strokeWidth={1.7} /></button>
       <button type="button" onClick={onClick} className="catalog-card-content catalog-product-open" aria-label={`Ver producto ${p.nombre}`}>
         <span className="catalog-product-name">{textoVariante(p, mostrarAtributos)}</span>
-        <p className="catalog-card-meta" title={metaProducto(p) || undefined}>{metaProducto(p) || "\u00a0"}</p>
+        {esLibro(p) ? <InfoLibro p={p} /> : <p className="catalog-card-meta" title={metaProducto(p) || undefined}>{metaProducto(p) || "\u00a0"}</p>}
         <div className="catalog-card-values">
           <p className="catalog-product-price">{precioFmt(p.precio_base)}</p>
           <BadgeStock cantidad={p.stock_total} unidad={p.unidad_base} />
         </div>
+        {esLibro(p) && <p className="text-xs text-violet-700">Solo retail · con descuento</p>}
         <div className="catalog-card-branches"><DesgloseSucursalLinea stockPorSucursal={p.stock_por_sucursal} /></div>
       </button>
     </article>
@@ -700,19 +739,19 @@ function FilaLista({ p, mostrarAtributos, indentado, onClick, onEditar }) {
   const mapeado = !!p.shopify_variant_id;
   return (
     <article className={`catalog-list-row ${indentado ? "is-indented" : ""}`}>
-      <ImagenProducto ampliable url={p.imagen_url} nombre={p.nombre}
+      <ImagenProducto ampliable url={p.imagen_miniatura_url || p.imagen_url} urlCompleta={p.imagen_url} nombre={p.nombre}
         className="catalog-list-image" />
       <button type="button" onClick={onClick} className="catalog-list-content catalog-product-open" aria-label={`Ver producto ${p.nombre}`}>
       <div className="catalog-list-name">
         <p className="catalog-product-name">{textoVariante(p, mostrarAtributos)}</p>
-        {metaProducto(p) && <p className="truncate text-xs text-slate-400">{metaProducto(p)}</p>}
+        {esLibro(p) ? <InfoLibro p={p} /> : metaProducto(p) && <p className="truncate text-xs text-slate-400">{metaProducto(p)}</p>}
         {!mapeado && <span className="catalog-list-unmapped"><Link2Off size={12} /> Sin mapear</span>}
       </div>
       <div className="catalog-list-stock">
         <BadgeStock cantidad={p.stock_total} unidad={p.unidad_base} />
         <DesgloseSucursalLinea stockPorSucursal={p.stock_por_sucursal} className="mt-0.5 text-xs text-slate-400" />
       </div>
-      <span className="catalog-product-price">{precioFmt(p.precio_base)}</span>
+      <span className="catalog-product-price">{precioFmt(p.precio_base)}{esLibro(p) && <span className="block text-xs font-normal text-violet-700">Solo retail · con descuento</span>}</span>
       <ChevronRight size={15} className="catalog-list-arrow" aria-hidden="true" />
       </button>
       <button type="button" className="product-image-expand catalog-product-edit" onClick={onEditar} aria-label={`Editar ${p.nombre}`} title="Editar producto"><Pencil size={15} strokeWidth={1.7} /></button>
@@ -790,6 +829,13 @@ export default function CatalogoApp() {
   const [atributos, setAtributos] = useState([]);
   const [filtroValorId, setFiltroValorId] = useState("");
 
+  // Filtro por tipo: Todos | Libros (+ categoría de libro)
+  const [soloLibros, setSoloLibros] = useState(false);
+  const [categoriaLibroId, setCategoriaLibroId] = useState("");
+  const [categoriasLibro, setCategoriasLibro] = useState([]);
+  const filtroLibros = useMemo(() => ({ soloLibros, categoriaId: categoriaLibroId }), [soloLibros, categoriaLibroId]);
+  const categoriasPorId = useMemo(() => new Map(categoriasLibro.map(c => [c.id, c.nombre])), [categoriasLibro]);
+
   const [showScanner, setShowScanner] = useState(false);
   const debounceRef = useRef(null);
   const cargarTokenRef = useRef(0);
@@ -812,15 +858,22 @@ export default function CatalogoApp() {
     const [{ data: prod }, { data: stock }] = await Promise.all([
       supabase
         .from("producto")
-        .select("id, nombre, sku_interno, marca, unidad_base, precio_base, precio_mayoreo, precio_institucion, precio_corporativo, shopify_variant_id, imagen_url")
+        .select(SELECT_PRODUCTO)
         .eq("id", productosDistintos[0])
         .single(),
       supabase.from("v_producto_stock").select("stock_total").eq("producto_id", productosDistintos[0]).maybeSingle(),
     ]);
     if (prod) {
+      await cargarIsbn([prod]);
       setBusqueda("");
       setSeleccionado({ ...prod, stock_total: stock?.stock_total ?? 0 });
     }
+  }, []);
+
+  // Categorías de libro: una sola carga, cacheada para nombres y chips.
+  useEffect(() => {
+    supabase.from("libro_categoria").select("id, nombre").eq("activo", true).order("orden")
+      .then(({ data }) => setCategoriasLibro(data || []));
   }, []);
 
   // Cargar lista de valores de atributo para el filtro
@@ -850,10 +903,11 @@ export default function CatalogoApp() {
     const [{ data: detalles }, mapaStockPorProducto] = await Promise.all([
       supabase
         .from("producto")
-        .select("id, nombre, sku_interno, marca, unidad_base, precio_base, precio_mayoreo, precio_institucion, precio_corporativo, shopify_variant_id, imagen_url")
+        .select(SELECT_PRODUCTO)
         .in("id", ids),
       stockPorSucursalBatch(ids),
     ]);
+    await cargarIsbn(detalles || []);
     const mapaDet = new Map((detalles || []).map(d => [d.id, d]));
 
     return gruposCrudos.map(g => ({
@@ -872,7 +926,7 @@ export default function CatalogoApp() {
     })).filter(g => g.variantes.length > 0);
   };
 
-  const cargar = useCallback(async (q, valorId, pag) => {
+  const cargar = useCallback(async (q, valorId, pag, libros = {}) => {
     const miToken = ++cargarTokenRef.current;
     setCargando(true);
     const texto = q.trim();
@@ -892,7 +946,13 @@ export default function CatalogoApp() {
           .filter(g => g.variantes.length > 0);
       }
 
-      const gruposCompletos = await enriquecerVariantes(gruposCrudos);
+      let gruposCompletos = await enriquecerVariantes(gruposCrudos);
+      if (libros.soloLibros) {
+        const idCat = libros.categoriaId ? Number(libros.categoriaId) : null;
+        gruposCompletos = gruposCompletos
+          .map(g => ({ ...g, variantes: g.variantes.filter(v => esLibro(v) && (idCat == null || v.libro_categoria_id === idCat)) }))
+          .filter(g => g.variantes.length > 0);
+      }
       const totalVariantes = gruposCompletos.reduce((s, g) => s + g.variantes.length, 0);
 
       if (cargarTokenRef.current !== miToken) return; // respuesta obsoleta, la pisó una búsqueda más nueva
@@ -920,14 +980,16 @@ export default function CatalogoApp() {
 
     let query = supabase
       .from("producto")
-      .select("id, nombre, sku_interno, marca, unidad_base, precio_base, precio_mayoreo, precio_institucion, precio_corporativo, shopify_variant_id, imagen_url", { count: "exact" })
+      .select(SELECT_PRODUCTO, { count: "exact" })
       .eq("activo", true);
 
     if (idsFiltro) query = query.in("id", idsFiltro);
+    query = aplicarFiltroLibros(query, libros);
     query = query.order("nombre").range(pag * PAGINA, pag * PAGINA + PAGINA - 1);
 
     const { data, count } = await query;
     const lista = data || [];
+    await cargarIsbn(lista);
 
     let mapaFamilia = new Map();
     if (lista.length > 0) {
@@ -969,7 +1031,7 @@ export default function CatalogoApp() {
   // carga por sí solo: el efecto de abajo reacciona a `pagina` igual).
   useEffect(() => {
     setPagina(0);
-  }, [busqueda, filtroValorId]);
+  }, [busqueda, filtroValorId, soloLibros, categoriaLibroId]);
 
   // Único efecto que dispara la carga — reacciona a búsqueda, filtro y
   // página. Debounced siempre (300ms), así los tres cambios (búsqueda,
@@ -978,14 +1040,15 @@ export default function CatalogoApp() {
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => {
-      cargar(busqueda, filtroValorId, pagina);
+      cargar(busqueda, filtroValorId, pagina, filtroLibros);
     }, 300);
     return () => clearTimeout(debounceRef.current);
-  }, [busqueda, filtroValorId, pagina, cargar]);
+  }, [busqueda, filtroValorId, pagina, filtroLibros, cargar]);
 
   const totalPaginas = Math.ceil(total / PAGINA);
 
   return (
+    <CategoriasLibroContext.Provider value={categoriasPorId}>
     <div className="catalog-page mx-auto max-w-6xl">
       <div className="catalog-page-heading mb-5 flex items-center justify-between">
         <div>
@@ -1006,11 +1069,11 @@ export default function CatalogoApp() {
         <div className="catalog-search relative min-w-0">
           <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
-            aria-label="Buscar productos por nombre, SKU o código de barras"
+            aria-label="Buscar productos por nombre, SKU, código o ISBN"
             value={busqueda}
             onChange={e => setBusqueda(e.target.value)}
             onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); handleScan(e.target.value); } }}
-            placeholder="Buscar por nombre, SKU o código de barras…"
+            placeholder="Buscar por nombre, SKU, código o ISBN…"
             className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-11 text-sm focus:border-slate-500 focus:outline-none"
           />
           {busqueda && <button type="button" className="catalog-search-clear" aria-label="Limpiar búsqueda" onClick={() => setBusqueda("")}><X size={16} /></button>}
@@ -1052,6 +1115,35 @@ export default function CatalogoApp() {
         </div>
       </div>
 
+      {/* Tipo: Todos · Libros, y categorías de libro */}
+      <div className="mb-3 space-y-2">
+        <div className="flex gap-2 overflow-x-auto whitespace-nowrap pb-1" role="group" aria-label="Tipo de artículo">
+          <button type="button" aria-pressed={!soloLibros}
+            onClick={() => { setSoloLibros(false); setCategoriaLibroId(""); }}
+            className={`shrink-0 rounded-full border px-3 py-1.5 text-sm font-medium ${!soloLibros ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300 text-slate-600 hover:bg-slate-50"}`}>
+            Todos
+          </button>
+          <button type="button" aria-pressed={soloLibros} onClick={() => setSoloLibros(true)}
+            className={`shrink-0 rounded-full border px-3 py-1.5 text-sm font-medium ${soloLibros ? "border-violet-200 bg-violet-100 text-violet-800" : "border-slate-300 text-slate-600 hover:bg-slate-50"}`}>
+            Libros
+          </button>
+        </div>
+        {soloLibros && (
+          <div className="flex gap-2 overflow-x-auto whitespace-nowrap pb-1" role="group" aria-label="Categoría de libro">
+            {[{ id: "", nombre: "Todas" }, ...categoriasLibro].map(c => {
+              const activo = String(categoriaLibroId) === String(c.id);
+              return (
+                <button key={c.id || "todas"} type="button" aria-pressed={activo}
+                  onClick={() => setCategoriaLibroId(String(c.id))}
+                  className={`shrink-0 rounded-full border px-3 py-1 text-xs font-medium ${activo ? "border-violet-300 bg-violet-100 text-violet-800" : "border-slate-300 text-slate-600 hover:bg-slate-50"}`}>
+                  {CHIP_CATEGORIA[c.nombre] || c.nombre}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
       {/* Resultados */}
       {cargando ? (
         <div className="catalog-loading" role="status"><Loader size={22} className="animate-spin" />Cargando productos…</div>
@@ -1059,7 +1151,7 @@ export default function CatalogoApp() {
         <div className="rounded-xl border border-dashed border-slate-200 py-16 text-center">
           <Package size={32} className="mx-auto mb-3 text-slate-300" />
           <p className="text-sm text-slate-400">No se encontraron productos con esos criterios.</p>
-          {(busqueda || filtroValorId) && <button type="button" className="catalog-reset" onClick={() => { setBusqueda(""); setFiltroValorId(""); }}>Limpiar filtros</button>}
+          {(busqueda || filtroValorId || soloLibros) && <button type="button" className="catalog-reset" onClick={() => { setBusqueda(""); setFiltroValorId(""); setSoloLibros(false); setCategoriaLibroId(""); }}>Limpiar filtros</button>}
         </div>
       ) : vista === "galeria" ? (
         <div className="space-y-6">
@@ -1165,7 +1257,7 @@ export default function CatalogoApp() {
                   : "Venta registrada ✓";
             setVentaFlash({ msg, type: sinDespachar || faltante > 0 ? "warn" : "ok" });
             setTimeout(() => setVentaFlash(null), 4000);
-            cargar(busqueda, filtroValorId, pagina);
+            cargar(busqueda, filtroValorId, pagina, filtroLibros);
           }}
         />
       )}
@@ -1175,29 +1267,30 @@ export default function CatalogoApp() {
         <DetalleProducto
           producto={detalleCompleto}
           onClose={() => setDetalleCompleto(null)}
-          onActualizado={(cambios) => { if (cambios) setDetalleCompleto(p => ({ ...p, ...cambios })); cargar(busqueda, filtroValorId, pagina); }}
+          onActualizado={(cambios) => { if (cambios) setDetalleCompleto(p => ({ ...p, ...cambios })); cargar(busqueda, filtroValorId, pagina, filtroLibros); }}
           onEliminado={() => {
             setDetalleCompleto(null);
             setVentaFlash({ msg: "Producto eliminado del catálogo", type: "ok" });
             setTimeout(() => setVentaFlash(null), 4000);
-            cargar(busqueda, filtroValorId, pagina);
+            cargar(busqueda, filtroValorId, pagina, filtroLibros);
           }}
         />
       )}
 
       {editandoProducto && <EditarProducto producto={editandoProducto} onClose={() => setEditandoProducto(null)}
-        onGuardado={cambios => { if (cambios) setEditandoProducto(p => ({ ...p, ...cambios })); cargar(busqueda, filtroValorId, pagina); }}
+        onGuardado={cambios => { if (cambios) setEditandoProducto(p => ({ ...p, ...cambios })); cargar(busqueda, filtroValorId, pagina, filtroLibros); }}
         onEliminado={() => {
           setEditandoProducto(null);
           setVentaFlash({ msg: "Producto eliminado del catálogo", type: "ok" });
           setTimeout(() => setVentaFlash(null), 4000);
-          cargar(busqueda, filtroValorId, pagina);
+          cargar(busqueda, filtroValorId, pagina, filtroLibros);
         }} />}
 
       {creando && (
         <NuevoProducto onClose={() => setCreando(false)}
-          onCreado={() => { setCreando(false); cargar(busqueda, filtroValorId, pagina); }} />
+          onCreado={() => { setCreando(false); cargar(busqueda, filtroValorId, pagina, filtroLibros); }} />
       )}
     </div>
+    </CategoriasLibroContext.Provider>
   );
 }
