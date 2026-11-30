@@ -124,3 +124,28 @@ describe('presentaciones en el editor de producto', () => {
     expect(contenedor.textContent).toContain('No se puede cambiar el factor: usada por PED-12, COT-7');
   });
 });
+
+describe('tipo de artículo en el editor', () => {
+  it('producto → libro: un solo update con los 4 precios de canal en NULL', async () => {
+    sim.tablas = { presentacion: [base], producto: { ficha_md: null }, v_presentacion_precio: [], libro_categoria: [{ id: 6, nombre: 'Novelas' }], pedido_linea: [], solicitud_traslado_linea: [] };
+    await act(async () => { root.render(<EditarProducto producto={{ id: 9, nombre: 'Rayuela', unidad_base: 'unidad', tipo: 'producto', precio_mayoreo: 5 }} onClose={() => {}} />); });
+    await click(boton('Cambiar a libro'));
+    await escribir(campo('Categoría del libro'), 6);
+    await click(boton('Convertir en libro'));
+    const updates = sim.escrituras.filter(w => w.tabla === 'producto' && w.tipo === 'update');
+    expect(updates).toHaveLength(1);
+    expect(updates[0].datos).toMatchObject({
+      tipo: 'libro', libro_categoria_id: 6,
+      precio_mayoreo: null, precio_institucion: null, precio_corporativo: null,
+    });
+    expect(updates[0].datos).not.toHaveProperty('precio_municipal');
+  });
+
+  it('no deja convertir en libro sin categoría', async () => {
+    sim.tablas = { presentacion: [base], producto: { ficha_md: null }, v_presentacion_precio: [], libro_categoria: [], pedido_linea: [], solicitud_traslado_linea: [] };
+    await act(async () => { root.render(<EditarProducto producto={{ id: 9, nombre: 'X', unidad_base: 'unidad', tipo: 'producto' }} onClose={() => {}} />); });
+    await click(boton('Cambiar a libro'));
+    await click(boton('Convertir en libro'));
+    expect(sim.escrituras).toHaveLength(0);
+  });
+});

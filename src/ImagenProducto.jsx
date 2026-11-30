@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ImageOff, Maximize2, X, LoaderCircle } from "lucide-react";
 import CatalogDialog from "./CatalogDialog";
 
-export default function ImagenProducto({ url, nombre, className = "", ampliable = false }) {
+export default function ImagenProducto({ url, nombre, className = "", ampliable = false, urlCompleta }) {
   const [failedUrl, setFailedUrl] = useState(null);
   const [abierta, setAbierta] = useState(false);
   const disponible = Boolean(url) && failedUrl !== url;
@@ -25,12 +25,12 @@ export default function ImagenProducto({ url, nombre, className = "", ampliable 
         onClick={event => { event.stopPropagation(); setAbierta(true); }}>
         <Maximize2 size={15} strokeWidth={1.7} aria-hidden="true" />
       </button>}
-      {abierta && <VisorImagen key={url} url={url} nombre={nombre} onClose={() => setAbierta(false)} />}
+      {abierta && <VisorImagen key={urlCompleta || url} url={urlCompleta || url} nombre={nombre} onClose={() => setAbierta(false)} />}
     </div>
   );
 }
 
-function VisorImagen({ url, nombre, onClose }) {
+export function VisorImagen({ url, nombre, onClose }) {
   const [estado, setEstado] = useState("cargando");
   return (
     <CatalogDialog onClose={onClose} label={`Imagen de ${nombre}`} className="product-image-dialog">

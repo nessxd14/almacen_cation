@@ -101,3 +101,5 @@
   .product-image-close:hover { background: #e7f1fc; }
 }
 @media (prefers-reduced-motion: reduce) { .product-image-expand:active,.product-image-close:active { transform: none; } }
+.exito-alta { width: min(440px,calc(100vw - 32px)); }
+@media (max-width: 600px) { .exito-alta { width: calc(100vw - 32px); } }
