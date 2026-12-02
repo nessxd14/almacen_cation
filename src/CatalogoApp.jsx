@@ -14,7 +14,7 @@ import { agregarAlBorrador } from "./lib/pedidoBorrador";
 import { useUsuarioActual } from "./lib/useAuth";
 import { useSucursal } from "./lib/useSucursal";
 import { metaProducto, marcaFmt } from "./lib/producto";
-import { sumaStockPorSucursal, desgloseStockPorSucursal, textoDesgloseSucursal } from "./lib/stockSucursal";
+import { sumaStockPorSucursal, desgloseStockPorSucursal, textoDesgloseSucursal, cantidadesIndicador, estadoStock, ESTADOS_STOCK, ORDEN_ESTADOS_STOCK } from "./lib/stockSucursal";
 import { labelUbicacionConSucursal } from "./lib/despacho";
 import { fetchAll } from "./lib/fetchAll";
 import ImagenProducto from "./ImagenProducto";
@@ -89,9 +89,11 @@ function textoAproxBulto(cantidadBaseStr, presentacionBulto) {
 }
 
 // Badge de stock: gris si 0, ámbar si bajo (<=5), verde si hay
-function BadgeStock({ cantidad, unidad }) {
+function BadgeStock({ cantidad, unidad, neutro }) {
   const n = Number(cantidad || 0);
-  const estilo = n === 0
+  const estilo = neutro
+    ? "bg-slate-100/80 text-slate-700"
+    : n === 0
     ? "bg-slate-100 text-slate-400"
     : n <= 5
       ? "bg-amber-100 text-amber-700"
@@ -138,6 +140,53 @@ function DesgloseSucursalLinea({ stockPorSucursal, className }) {
   const texto = textoDesgloseSucursal(desglose, numeroFmt);
   if (!texto) return null;
   return <p className={className || "text-xs text-slate-400"}>{texto}</p>;
+}
+
+// Indicador de estado de stock (Tienda vs Almacén Central) — ver
+// lib/stockSucursal.js. Las sucursales salen de SucursalContext.
+function useEstadoStock(p) {
+  const { sucursales } = useSucursal();
+  const { tienda, almacen } = cantidadesIndicador(p.stock_por_sucursal, sucursales);
+  return { tienda, almacen, estado: estadoStock(tienda, almacen) };
+}
+
+function EstadoPill({ estado, vidrio, ping, className = "" }) {
+  const e = ESTADOS_STOCK[estado];
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-semibold ${vidrio ? "bg-white/70 backdrop-blur" : ""} ${className}`}
+      style={{
+        color: e.texto,
+        borderColor: `rgba(${e.rgb},${vidrio ? 0.3 : 0.25})`,
+        ...(vidrio ? {} : { background: `rgba(${e.rgb},.10)` }),
+      }}>
+      <span className="relative inline-flex h-[7px] w-[7px] shrink-0" aria-hidden="true">
+        {ping && <span className="estado-ping absolute inset-0 rounded-full" style={{ background: `rgb(${e.rgb})`, animation: "estado-ping 1.8s ease-out infinite" }} />}
+        <span className="relative h-[7px] w-[7px] rounded-full" style={{ background: `rgb(${e.rgb})` }} />
+      </span>
+      {e.etiqueta}
+    </span>
+  );
+}
+
+function PuntoSucursal({ activo, rgb }) {
+  return <span className="inline-block h-2 w-2 shrink-0 rounded-full" aria-hidden="true"
+    style={activo ? { background: `rgb(${rgb})` } : { boxShadow: "inset 0 0 0 1.5px #94a3b8" }} />;
+}
+
+function DesgloseTiendaAlmacen({ tienda, almacen, estado }) {
+  const rgb = ESTADOS_STOCK[estado].rgb;
+  const item = (nombre, n) => (
+    <span className="inline-flex items-center gap-1">
+      <PuntoSucursal activo={n > 0} rgb={rgb} />
+      {nombre} <span className={n > 0 ? "text-slate-900" : "text-slate-500"}>{numeroFmt(n)}</span>
+    </span>
+  );
+  return (
+    <p className="flex flex-wrap justify-end gap-x-3 text-xs text-slate-500">
+      {item("Tienda", tienda)}{item("Almacén", almacen)}
+    </p>
+  );
 }
 
 // ─── Panel de detalle ────────────────────────────────────────────────────────
@@ -705,29 +754,44 @@ function EncabezadoFamiliaFila({ grupo }) {
 
 // ─── Tarjeta galería ─────────────────────────────────────────────────────────
 
-function TarjetaGaleria({ p, mostrarAtributos, onClick, onEditar }) {
+function TarjetaGaleria({ p, indice = 0, mostrarAtributos, onClick, onEditar }) {
   const mapeado = !!p.shopify_variant_id;
+  const { tienda, almacen, estado } = useEstadoStock(p);
+  const e = ESTADOS_STOCK[estado];
   return (
-    <article className="catalog-card">
-      <div className="catalog-card-media">
-        <ImagenProducto ampliable url={p.imagen_miniatura_url || p.imagen_url} urlCompleta={p.imagen_url} nombre={p.nombre}
-          className="h-full w-full" />
+    <article
+      className="catalog-card estado-card group relative overflow-hidden bg-white/75 backdrop-blur-xl backdrop-saturate-150 transition-transform hover:-translate-y-0.5"
+      style={{ border: `1px solid rgba(${e.rgb},.26)`, animation: `estado-entra .5s ease-out ${Math.min(indice * 45, 400)}ms backwards` }}>
+      <div aria-hidden="true" className="estado-glow pointer-events-none absolute rounded-full"
+        style={{
+          left: "-20%", right: "-20%", bottom: "-45%", height: "70%",
+          background: `radial-gradient(closest-side, rgba(${e.rgb},.34), rgba(${e.rgb},0))`,
+          filter: "blur(20px)",
+          animation: `estado-respira ${e.respira} ease-in-out infinite`,
+        }} />
+      <div className="catalog-card-media relative">
+        <div className={estado === "agotado" ? "h-full w-full opacity-50" : "h-full w-full"}>
+          <ImagenProducto ampliable url={p.imagen_miniatura_url || p.imagen_url} urlCompleta={p.imagen_url} nombre={p.nombre}
+            className="h-full w-full" />
+        </div>
         {!mapeado && (
           <span className="catalog-mapping-badge">
             <Link2Off size={10} /> Sin mapear
           </span>
         )}
+        <EstadoPill estado={estado} vidrio ping={estado === "tienda" || estado === "agotado"}
+          className="absolute bottom-2 right-2" />
       </div>
       <button type="button" className="product-image-expand catalog-product-edit" onClick={onEditar} aria-label={`Editar ${p.nombre}`} title="Editar producto"><Pencil size={15} strokeWidth={1.7} /></button>
-      <button type="button" onClick={onClick} className="catalog-card-content catalog-product-open" aria-label={`Ver producto ${p.nombre}`}>
+      <button type="button" onClick={onClick} className="catalog-card-content catalog-product-open relative" aria-label={`Ver producto ${p.nombre}`}>
         <span className="catalog-product-name">{textoVariante(p, mostrarAtributos)}</span>
         {esLibro(p) ? <InfoLibro p={p} /> : <p className="catalog-card-meta" title={metaProducto(p) || undefined}>{metaProducto(p) || "\u00a0"}</p>}
         <div className="catalog-card-values">
           <p className="catalog-product-price">{precioFmt(p.precio_base)}</p>
-          <BadgeStock cantidad={p.stock_total} unidad={p.unidad_base} />
+          <BadgeStock neutro cantidad={p.stock_total} unidad={p.unidad_base} />
         </div>
         {esLibro(p) && <p className="text-xs text-violet-700">Solo retail · con descuento</p>}
-        <div className="catalog-card-branches"><DesgloseSucursalLinea stockPorSucursal={p.stock_por_sucursal} /></div>
+        <div className="catalog-card-branches"><DesgloseTiendaAlmacen tienda={tienda} almacen={almacen} estado={estado} /></div>
       </button>
     </article>
   );
@@ -737,6 +801,7 @@ function TarjetaGaleria({ p, mostrarAtributos, onClick, onEditar }) {
 
 function FilaLista({ p, mostrarAtributos, indentado, onClick, onEditar }) {
   const mapeado = !!p.shopify_variant_id;
+  const { tienda, almacen, estado } = useEstadoStock(p);
   return (
     <article className={`catalog-list-row ${indentado ? "is-indented" : ""}`}>
       <ImagenProducto ampliable url={p.imagen_miniatura_url || p.imagen_url} urlCompleta={p.imagen_url} nombre={p.nombre}
@@ -748,8 +813,8 @@ function FilaLista({ p, mostrarAtributos, indentado, onClick, onEditar }) {
         {!mapeado && <span className="catalog-list-unmapped"><Link2Off size={12} /> Sin mapear</span>}
       </div>
       <div className="catalog-list-stock">
-        <BadgeStock cantidad={p.stock_total} unidad={p.unidad_base} />
-        <DesgloseSucursalLinea stockPorSucursal={p.stock_por_sucursal} className="mt-0.5 text-xs text-slate-400" />
+        <EstadoPill estado={estado} />
+        <p className="mt-0.5 text-xs text-slate-500">Tienda {numeroFmt(tienda)} · Almacén {numeroFmt(almacen)}</p>
       </div>
       <span className="catalog-product-price">{precioFmt(p.precio_base)}{esLibro(p) && <span className="block text-xs font-normal text-violet-700">Solo retail · con descuento</span>}</span>
       <ChevronRight size={15} className="catalog-list-arrow" aria-hidden="true" />
@@ -824,6 +889,8 @@ export default function CatalogoApp() {
   const [ventaFlash, setVentaFlash] = useState(null);
   const [total, setTotal] = useState(0);
   const [pagina, setPagina] = useState(0);
+  const { sucursales: sucursalesCatalogo } = useSucursal();
+  const [filtroEstado, setFiltroEstado] = useState(""); // "" | ambos | almacen | tienda | agotado
 
   // Filtro por atributo
   const [atributos, setAtributos] = useState([]);
@@ -1047,6 +1114,24 @@ export default function CatalogoApp() {
 
   const totalPaginas = Math.ceil(total / PAGINA);
 
+  // Conteo por estado sobre lo cargado (antes del filtro de estado) y grupos
+  // visibles tras filtrar. Una familia sin variantes restantes desaparece.
+  const estadoDe = useCallback((v) => {
+    const { tienda, almacen } = cantidadesIndicador(v.stock_por_sucursal, sucursalesCatalogo);
+    return estadoStock(tienda, almacen);
+  }, [sucursalesCatalogo]);
+  const conteoEstados = useMemo(() => {
+    const c = { ambos: 0, almacen: 0, tienda: 0, agotado: 0 };
+    for (const g of grupos) for (const v of g.variantes) c[estadoDe(v)] += 1;
+    return c;
+  }, [grupos, estadoDe]);
+  const gruposVisibles = useMemo(() => {
+    if (!filtroEstado) return grupos;
+    return grupos
+      .map(g => ({ ...g, variantes: g.variantes.filter(v => estadoDe(v) === filtroEstado) }))
+      .filter(g => g.variantes.length > 0);
+  }, [grupos, filtroEstado, estadoDe]);
+
   return (
     <CategoriasLibroContext.Provider value={categoriasPorId}>
     <div className="catalog-page mx-auto max-w-6xl">
@@ -1144,6 +1229,23 @@ export default function CatalogoApp() {
         )}
       </div>
 
+      {/* Filtro por estado de stock — sobre lo cargado (página o resultados) */}
+      <div className="estado-chips" role="group" aria-label="Filtrar por estado de stock">
+        {ORDEN_ESTADOS_STOCK.map(k => {
+          const e = ESTADOS_STOCK[k];
+          const activo = filtroEstado === k;
+          return (
+            <button key={k} type="button" aria-pressed={activo} className="estado-chip"
+              onClick={() => setFiltroEstado(activo ? "" : k)}
+              style={activo ? { background: `rgba(${e.rgb},.12)`, borderColor: `rgba(${e.rgb},.45)` } : undefined}>
+              <span aria-hidden="true" className="inline-block h-[7px] w-[7px] rounded-full" style={{ background: `rgb(${e.rgb})` }} />
+              {e.etiqueta} <span className="cuenta">{conteoEstados[k]}</span>
+            </button>
+          );
+        })}
+        <span className="estado-chips-hint">{buscando ? "en estos resultados" : "en esta página"}</span>
+      </div>
+
       {/* Resultados */}
       {cargando ? (
         <div className="catalog-loading" role="status"><Loader size={22} className="animate-spin" />Cargando productos…</div>
@@ -1153,28 +1255,34 @@ export default function CatalogoApp() {
           <p className="text-sm text-slate-400">No se encontraron productos con esos criterios.</p>
           {(busqueda || filtroValorId || soloLibros) && <button type="button" className="catalog-reset" onClick={() => { setBusqueda(""); setFiltroValorId(""); setSoloLibros(false); setCategoriaLibroId(""); }}>Limpiar filtros</button>}
         </div>
+      ) : gruposVisibles.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-slate-200 py-16 text-center">
+          <Package size={32} className="mx-auto mb-3 text-slate-300" />
+          <p className="text-sm text-slate-500">Ningún producto en «{ESTADOS_STOCK[filtroEstado].etiqueta}» {buscando ? "en estos resultados" : "en esta página"}</p>
+          <button type="button" className="catalog-reset" onClick={() => setFiltroEstado("")}>Quitar filtro</button>
+        </div>
       ) : vista === "galeria" ? (
         <div className="space-y-6">
-          {armarBloques(grupos).map((b, i) => b.tipo === "familia" ? (
+          {armarBloques(gruposVisibles).map((b, i) => b.tipo === "familia" ? (
             <div key={`f-${b.grupo.familia_id}`}>
               <EncabezadoFamilia grupo={b.grupo} />
               <div className="catalog-grid">
-                {b.grupo.variantes.map(v => (
-                  <TarjetaGaleria key={v.id} p={v} mostrarAtributos onClick={() => setSeleccionado(v)} onEditar={() => setEditandoProducto(v)} />
+                {b.grupo.variantes.map((v, j) => (
+                  <TarjetaGaleria key={v.id} p={v} indice={j} mostrarAtributos onClick={() => setSeleccionado(v)} onEditar={() => setEditandoProducto(v)} />
                 ))}
               </div>
             </div>
           ) : (
             <div key={`s-${i}`} className="catalog-grid">
-              {b.variantes.map(v => (
-                <TarjetaGaleria key={v.id} p={v} onClick={() => setSeleccionado(v)} onEditar={() => setEditandoProducto(v)} />
+              {b.variantes.map((v, j) => (
+                <TarjetaGaleria key={v.id} p={v} indice={j} onClick={() => setSeleccionado(v)} onEditar={() => setEditandoProducto(v)} />
               ))}
             </div>
           ))}
         </div>
       ) : (
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-          {armarBloques(grupos).map((b, i) => b.tipo === "familia" ? (
+          {armarBloques(gruposVisibles).map((b, i) => b.tipo === "familia" ? (
             <div key={`f-${b.grupo.familia_id}`}>
               <EncabezadoFamiliaFila grupo={b.grupo} />
               {b.grupo.variantes.map(v => (

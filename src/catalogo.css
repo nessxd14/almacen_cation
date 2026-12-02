@@ -103,3 +103,14 @@
 @media (prefers-reduced-motion: reduce) { .product-image-expand:active,.product-image-close:active { transform: none; } }
 .exito-alta { width: min(440px,calc(100vw - 32px)); }
 @media (max-width: 600px) { .exito-alta { width: calc(100vw - 32px); } }
+
+/* Indicador de estado de stock (galería) — solo opacity/transform */
+@keyframes estado-respira{0%,100%{opacity:.5;transform:scale(.94)}50%{opacity:1;transform:scale(1.06)}}
+@keyframes estado-ping{0%{transform:scale(1);opacity:.7}80%,100%{transform:scale(2.6);opacity:0}}
+@keyframes estado-entra{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.estado-glow,.estado-ping,.estado-card{animation:none!important}}
+.catalog-card.estado-card { background: rgba(255,255,255,.75); }
+.estado-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: -12px 0 20px; }
+.estado-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border: 1px solid #e2e8f0; border-radius: 999px; background: #fff; color: #334155; font-size: 13px; font-weight: 600; }
+.estado-chip span.cuenta { color: #64748b; font-weight: 500; }
+.estado-chips-hint { color: #64748b; font-size: 12px; }
