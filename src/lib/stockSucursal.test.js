@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { sumaStockPorSucursal, desgloseStockPorSucursal, textoDesgloseSucursal, stockDespachable } from "./stockSucursal";
+import { sumaStockPorSucursal, desgloseStockPorSucursal, textoDesgloseSucursal, stockDespachable, estadoStock, cantidadesIndicador, sucursalesIndicador } from "./stockSucursal";
 
 const SUCURSALES = [
   { id: 1, nombre: "Almacén Central", tipo: "fisica" },
@@ -121,5 +121,41 @@ describe("stockDespachable", () => {
   it("sin filas -> mapa vacío", () => {
     expect(stockDespachable([], 1)).toEqual(new Map());
     expect(stockDespachable(undefined, 1)).toEqual(new Map());
+  });
+});
+
+describe("indicador de estado de stock", () => {
+  it("identifica Tienda y Almacén por nombre, sin ids fijos y sin virtuales", () => {
+    expect(sucursalesIndicador(SUCURSALES)).toEqual({ tiendaId: 2, almacenId: 1 });
+    const otros = [{ id: 40, nombre: "Tienda", tipo: "fisica" }, { id: 7, nombre: "ALMACÉN Central", tipo: "fisica" }];
+    expect(sucursalesIndicador(otros)).toEqual({ tiendaId: 40, almacenId: 7 });
+    expect(sucursalesIndicador([])).toEqual({ tiendaId: null, almacenId: null });
+  });
+
+  it("estadoStock cubre los cuatro estados", () => {
+    expect(estadoStock(5, 10)).toBe("ambos");
+    expect(estadoStock(0, 10)).toBe("almacen");
+    expect(estadoStock(5, 0)).toBe("tienda");
+    expect(estadoStock(0, 0)).toBe("agotado");
+  });
+
+  it("negativos cuentan como 0", () => {
+    expect(estadoStock(-3, 4)).toBe("almacen");
+    expect(estadoStock(2, -400)).toBe("tienda");
+    expect(estadoStock(-1, -1)).toBe("agotado");
+    expect(cantidadesIndicador(new Map([[1, -400], [2, 75]]), SUCURSALES)).toEqual({ tienda: 75, almacen: 0 });
+  });
+
+  it("sucursal sin fila o mapa vacío -> 0", () => {
+    expect(cantidadesIndicador(new Map([[1, 1170]]), SUCURSALES)).toEqual({ tienda: 0, almacen: 1170 });
+    expect(cantidadesIndicador(undefined, SUCURSALES)).toEqual({ tienda: 0, almacen: 0 });
+    expect(cantidadesIndicador(new Map([[1, 5]]), [])).toEqual({ tienda: 0, almacen: 0 });
+  });
+
+  it("la sucursal virtual no cambia el estado", () => {
+    const mapa = new Map([[3, 900]]);
+    expect(cantidadesIndicador(mapa, SUCURSALES)).toEqual({ tienda: 0, almacen: 0 });
+    const c = cantidadesIndicador(mapa, SUCURSALES);
+    expect(estadoStock(c.tienda, c.almacen)).toBe("agotado");
   });
 });
