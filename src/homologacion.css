@@ -1,0 +1,31 @@
+/* Homologación SIN: animaciones y lo que Tailwind no cubre. */
+.sin-ayuda summary::-webkit-details-marker { display: none; }
+.sin-ayuda .sin-chevron { transition: transform .2s; }
+.sin-ayuda details[open] .sin-chevron { transform: rotate(180deg); }
+
+.sin-paso { animation: sin-entra .3s cubic-bezier(.2,.8,.2,1); }
+.sin-barra { transition: width .45s cubic-bezier(.2,.8,.2,1); }
+.sin-tarjeta { transition: border-color .15s, box-shadow .15s, background-color .15s; }
+.sin-foto-chica { width: 64px; height: 64px; border-radius: 12px; }
+.sin-foto-grande { width: 220px; height: 220px; border-radius: 14px; }
+.sin-foto-grande, .sin-foto-chica { object-fit: contain; background: #f8fafc; border: 1px solid #e2e8f0; }
+.sin-pop { animation: sin-pop .45s ease-out; }
+.sin-trazo { stroke-dasharray: 48; stroke-dashoffset: 48; animation: sin-traza .5s .25s ease-out forwards; }
+
+.catalog-dialog.sin-modal { width: min(980px, 96vw); max-height: 94dvh; padding: 0; overflow: auto; border: 0; border-radius: 18px; background: #fff; }
+.catalog-dialog.sin-dialogo { width: min(440px, 94vw); padding: 24px; border: 0; border-radius: 18px; background: #fff; color: #0f172a; }
+
+/* En miniaturas chicas el botón de ampliar ocupa toda la foto y solo muestra el ícono en la esquina. */
+.product-image:has(> .sin-foto-chica, > .sin-mini) > .product-image-expand { inset: 0; width: 100%; height: 100%; place-items: end; }
+.product-image:has(> .sin-foto-chica, > .sin-mini) > .product-image-expand::before { content: none; }
+.product-image:has(> .sin-foto-chica, > .sin-mini) > .product-image-expand svg { width: 16px; height: 16px; padding: 2px; border-radius: 5px; background: rgba(255,255,255,.85); }
+
+@keyframes sin-entra { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
+@keyframes sin-pop { 0% { opacity: 0; transform: scale(.6); } 60% { opacity: 1; transform: scale(1.06); } 100% { transform: scale(1); } }
+@keyframes sin-traza { to { stroke-dashoffset: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .sin-paso, .sin-pop, .sin-trazo { animation: none; }
+  .sin-barra, .sin-tarjeta, .sin-ayuda .sin-chevron { transition: none; }
+  .sin-trazo { stroke-dashoffset: 0; }
+}

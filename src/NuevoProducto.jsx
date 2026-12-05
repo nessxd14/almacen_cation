@@ -29,6 +29,8 @@ import { useUsuarioActual } from "./lib/useAuth";
 import EscanerCodigo from "./EscanerCodigo";
 import CampoUnidadBase from "./CampoUnidadBase";
 import ExitoAlta from "./ExitoAlta";
+import AyudaSin from "./AyudaSin";
+import { unidadSinSugerida, avisoSinUnidad } from "./lib/unidadSin";
 import { useSucursal } from "./lib/useSucursal";
 import { subirImagenProducto, tipoImagenValido } from "./lib/imagenProducto";
 import {
@@ -234,7 +236,7 @@ export default function NuevoProducto({ onClose, onCreado }) {
 
     const { data: presBase, error: errBase } = await supabase
       .from("presentacion")
-      .insert({ producto_id: productoId, nombre: nombreBase, factor_unidad_base: 1, es_base: true })
+      .insert({ producto_id: productoId, nombre: nombreBase, factor_unidad_base: 1, es_base: true, unidad_medida_sin: unidadSinSugerida(nombreBase) })
       .select("id").single();
     if (errBase) {
       await rollback(productoId, []);
@@ -248,7 +250,10 @@ export default function NuevoProducto({ onClose, onCreado }) {
     for (const p of presentacionesExtra) {
       const { data: presRow, error: errPres } = await supabase
         .from("presentacion")
-        .insert({ producto_id: productoId, nombre: p.nombre.trim(), factor_unidad_base: Number(p.factor), es_base: false })
+        .insert({
+          producto_id: productoId, nombre: p.nombre.trim(), factor_unidad_base: Number(p.factor), es_base: false,
+          unidad_medida_sin: unidadSinSugerida(p.nombre),
+        })
         .select("id").single();
       if (errPres) {
         await rollback(productoId, presentacionesCreadas);
@@ -322,6 +327,9 @@ export default function NuevoProducto({ onClose, onCreado }) {
   }
 
   const etiquetaCodigo = esLibro ? "ISBN (opcional)" : "Código de barras (opcional)";
+  // Presentaciones cuyo nombre no dice la unidad SIN: quedan en blanco para el admin.
+  const sinUnidadSin = [...new Set([nombreUnidad, ...form.presentacionesExtra.map((p) => p.nombre.trim()).filter(Boolean)])]
+    .filter((n) => !unidadSinSugerida(n));
 
   return (
     <div className="fixed inset-0 z-[55] flex justify-end bg-black/40" onClick={cerrarModal}>
@@ -533,6 +541,11 @@ export default function NuevoProducto({ onClose, onCreado }) {
               className="mt-2 flex items-center gap-1 text-sm font-medium text-blue-600 hover:text-blue-700">
               <Plus size={14} /> {esLibro ? "Agregar presentación (paquete de libros)" : "Agregar presentación"}
             </button>
+            {sinUnidadSin.map((n) => (
+              <p key={n} className="mt-2 flex items-start gap-1.5 rounded-lg bg-amber-50 px-2 py-1.5 text-xs text-amber-800">
+                <AlertCircle size={13} className="mt-0.5 shrink-0" /> {avisoSinUnidad(n)}
+              </p>
+            ))}
           </section>
 
           {/* ── Entrada inicial ── */}
@@ -588,6 +601,8 @@ export default function NuevoProducto({ onClose, onCreado }) {
             {guardando ? <Loader size={15} className="animate-spin" /> : <Save size={15} />}
             {guardando ? "Creando…" : esLibro ? "Crear libro" : "Crear producto"}
           </button>
+
+          <AyudaSin compacta />
         </div>
       </div>
     </div>

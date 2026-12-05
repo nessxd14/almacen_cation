@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import EditarProducto from './EditarProducto';
 
-const sim = vi.hoisted(() => ({ rol: 'admin', tablas: {}, escrituras: [], errorEscritura: null, consultas: [] }));
+const sim = vi.hoisted(() => ({ rol: 'admin', tablas: {}, escrituras: [], errorEscritura: null, consultas: [], rpc: {} }));
 
 // Cliente falso encadenable: cada from() resuelve con sim.tablas[tabla] y
 // registra insert/update en sim.escrituras.
@@ -29,7 +29,8 @@ vi.mock('./supabaseClient', () => {
     };
     return q;
   };
-  return { supabase: { from } };
+  const rpc = (nombre) => Promise.resolve({ data: sim.rpc[nombre] ?? null, error: null });
+  return { supabase: { from, rpc } };
 });
 vi.mock('./lib/useAuth', () => ({ useUsuarioActual: () => ({ id: 'qa', nombre: 'QA', rol: sim.rol }) }));
 vi.mock('./CatalogDialog', () => ({ default: ({ children }) => <div>{children}</div> }));
@@ -65,7 +66,7 @@ async function montar(presentaciones = [base, paquete, master]) {
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-  sim.rol = 'admin'; sim.escrituras = []; sim.errorEscritura = null; sim.consultas = [];
+  sim.rol = 'admin'; sim.escrituras = []; sim.errorEscritura = null; sim.consultas = []; sim.rpc = {};
   contenedor = document.createElement('div'); document.body.append(contenedor); root = createRoot(contenedor);
 });
 afterEach(async () => { await act(async () => root.unmount()); contenedor.remove(); });
@@ -110,7 +111,7 @@ describe('presentaciones en el editor de producto', () => {
     expect(contenedor.textContent).toContain('1 CAJA MASTER = 24 PAQUETE = 12.000 Hoja');
     await click(boton('Guardar presentación'));
     const w = sim.escrituras.at(-1);
-    expect(w.datos).toEqual({ producto_id: 9, nombre: 'CAJA MASTER', contiene_presentacion_id: 2, contiene_cantidad: 24, es_base: false });
+    expect(w.datos).toEqual({ producto_id: 9, nombre: 'CAJA MASTER', contiene_presentacion_id: 2, contiene_cantidad: 24, es_base: false, unidad_medida_sin: '6' });
   });
 
   it('renombra la base y muestra el error de la base tal cual', async () => {
@@ -147,5 +148,38 @@ describe('tipo de artículo en el editor', () => {
     await click(boton('Cambiar a libro'));
     await click(boton('Convertir en libro'));
     expect(sim.escrituras).toHaveLength(0);
+  });
+});
+
+describe('facturación SIN en el editor', () => {
+  const catalogos = {
+    actividades: [{ codigo: '4761300', descripcion: 'MATERIAL DE OFICINA' }],
+    productos: [{ actividad: '4761300', codigo: '1003646', descripcion: 'ARTICULOS DE PAPELERIA' }],
+    unidades: [{ codigo: '57', descripcion: 'UNIDAD (BIENES)' }, { codigo: '6', descripcion: 'CAJA' }],
+    defaults: { producto: { actividad: '4761300', codigo: '1003646', sector: 1 }, libro: { actividad: '4761100', codigo: null, sector: 8 } },
+  };
+  async function montarSin(rol) {
+    sim.rol = rol;
+    sim.rpc = { homologacion_catalogos: catalogos };
+    sim.tablas = {
+      presentacion: [{ ...base, unidad_medida_sin: '57' }, { ...master, unidad_medida_sin: '6' }],
+      producto: { id: 9, tipo: 'producto', homologacion_pendiente: false, codigo_producto_sin: null, actividad_sin: null },
+      v_presentacion_precio: [], libro_categoria: [], pedido_linea: [], solicitud_traslado_linea: [],
+    };
+    await act(async () => { root.render(<EditarProducto producto={{ id: 9, nombre: 'CUADERNO', unidad_base: 'Hoja' }} onClose={() => {}} />); });
+  }
+
+  it('quien no es admin ve la línea en solo lectura y la unidad de cada presentación', async () => {
+    await montarSin('almacenero');
+    expect(contenedor.textContent).toContain('Por defecto: 4761300 · 1003646 · Artículos de papelería');
+    expect(boton('Revisar homologación')).toBeUndefined();
+    await click(boton('Presentaciones'));
+    expect(contenedor.textContent).toContain('SIN: CAJA');
+    expect(contenedor.querySelector('select[aria-label^="Unidad SIN"]')).toBeNull();
+  });
+
+  it.each(['admin', 'gerente'])('%s tiene el botón «Revisar homologación»', async (rol) => {
+    await montarSin(rol);
+    expect(boton('Revisar homologación')).toBeDefined();
   });
 });
