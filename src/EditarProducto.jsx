@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useId } from "react";
 import { supabase } from "./supabaseClient";
 import {
   X, Save, Camera, Plus, Trash2, Pencil, Barcode, Check, AlertCircle,
-  Lock, Store, Users, Building2, Briefcase, Package2, ImagePlus, Loader, FileText,
+  Lock, Store, Users, Building2, Briefcase, Package2, ImagePlus, Loader, FileText, FileCheck2,
 } from "lucide-react";
 import EscanerCodigo from "./EscanerCodigo";
 import { comprimirYCodificar } from "./lib/capturaFoto";
@@ -15,6 +15,10 @@ import {
 import CatalogDialog from "./CatalogDialog";
 import ImagenProducto from "./ImagenProducto";
 import CampoUnidadBase from "./CampoUnidadBase";
+import AsistenteSin from "./AsistenteSin";
+import { useHomologacionSin } from "./lib/useHomologacionSin";
+import { resumenHomologacion, unidadCorta } from "./lib/homologacionSin";
+import { unidadSinSugerida } from "./lib/unidadSin";
 import { TIPO_LIBRO, TIPO_PRODUCTO, esLibro, payloadCambioTipo, mensajeErrorProducto } from "./lib/libros";
 import "./producto.css";
 
@@ -43,6 +47,13 @@ export default function EditarProducto({ producto, onClose, onGuardado, onElimin
   const esAdmin = usuarioActual?.rol === "admin";
   // Precios por presentación: admin y gerente (= app_es_admin() en la base).
   const puedePrecios = puedeEditarPrecios(usuarioActual?.rol);
+  // Homologación SIN: lectura para todos; la revisa admin/gerente (app_es_admin()).
+  const sin = useHomologacionSin(producto.id);
+  const [revisandoSin, setRevisandoSin] = useState(false);
+  const unidadSinDe = (id) => {
+    const codigo = sin.datos?.presentaciones.find(p => p.id === id)?.unidad_medida_sin;
+    return codigo ? unidadCorta(sin.datos.catalogos, codigo) : null;
+  };
   const [toast, setToast] = useState(null);
   const show = (msg, tipo = "ok") => setToast({ msg, tipo });
 
@@ -293,6 +304,19 @@ export default function EditarProducto({ producto, onClose, onGuardado, onElimin
     setCambioTipo(null);
     show(destino === TIPO_LIBRO ? "Ahora es un libro" : "Ahora es un producto");
     onGuardado?.(payload);
+    sin.recargar();
+  }
+
+  // El asistente SIN también puede cambiar el tipo: el formulario tiene que enterarse.
+  function alGuardarSin({ tipoCambiado }) {
+    sin.recargar();
+    if (!tipoCambiado) return;
+    const destino = tipoCambiado.tipo;
+    setTipo(destino);
+    setForm(f => destino === TIPO_LIBRO
+      ? { ...f, precio_mayoreo: "", precio_institucion: "", precio_corporativo: "", libro_categoria_id: String(tipoCambiado.libro_categoria_id) }
+      : { ...f, libro_categoria_id: "", libro_autor: "", libro_edicion: "" });
+    onGuardado?.(tipoCambiado);
   }
 
   // ── Eliminar producto (baja lógica: activo = false vía producto_eliminar).
@@ -383,6 +407,7 @@ export default function EditarProducto({ producto, onClose, onGuardado, onElimin
       producto_id: producto.id,
       ...campos,
       es_base: false,
+      ...(unidadSinSugerida(campos.nombre) ? { unidad_medida_sin: unidadSinSugerida(campos.nombre) } : {}),
     });
     setGuardandoPresentacion(false);
     // Mensaje de la base tal cual: los triggers explican qué está mal.
@@ -391,6 +416,7 @@ export default function EditarProducto({ producto, onClose, onGuardado, onElimin
     show("Presentación agregada");
     cerrarNuevaPresentacion();
     cargar();
+    sin.recargar();
   }
 
   function cerrarNuevaPresentacion() {
@@ -609,6 +635,15 @@ export default function EditarProducto({ producto, onClose, onGuardado, onElimin
 
   return (
     <CatalogDialog label="Editar producto" onClose={onClose} className="product-editor product-dialog">
+      {revisandoSin && sin.datos && (
+        <CatalogDialog label="Revisar homologación" onClose={() => setRevisandoSin(false)} className="sin-modal">
+          <div className="flex justify-end p-2">
+            <button type="button" onClick={() => setRevisandoSin(false)} className="product-icon-button" aria-label="Cerrar homologación"><X size={20} /></button>
+          </div>
+          <AsistenteSin productoId={producto.id} catalogos={sin.datos.catalogos}
+            onGuardado={alGuardarSin} onCerrar={() => setRevisandoSin(false)} />
+        </CatalogDialog>
+      )}
       {scanTarget != null && <CatalogDialog label="Escanear código" onClose={() => setScanTarget(null)} className="product-scanner"><EscanerCodigo onDetect={onScan} onClose={() => setScanTarget(null)} /></CatalogDialog>}
 
         {/* Header */}
@@ -738,6 +773,24 @@ export default function EditarProducto({ producto, onClose, onGuardado, onElimin
                 <Lock size={14} className="shrink-0 text-slate-400" />
                 Solo un administrador puede ver y cambiar los precios.
               </div>
+            )}
+          </section>
+
+          {/* ── Facturación SIN ── */}
+          <section className="product-form-section" hidden={seccion !== "general"}>
+            <h3><FileCheck2 size={18} /> Facturación SIN</h3>
+            <p className="product-section-description">Cómo sale este producto en la factura en línea.</p>
+            {sin.datos ? (
+              <>
+                <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">{resumenHomologacion(sin.datos.producto, sin.datos.catalogos)}</p>
+                {puedePrecios && (
+                  <button type="button" onClick={() => setRevisandoSin(true)} className="mt-2 text-sm font-medium text-blue-600 hover:text-blue-700">
+                    Revisar homologación
+                  </button>
+                )}
+              </>
+            ) : (
+              <p className="text-sm text-slate-400">{sin.error ? "No se pudo leer la homologación SIN." : "Cargando…"}</p>
             )}
           </section>
 
@@ -893,6 +946,7 @@ export default function EditarProducto({ producto, onClose, onGuardado, onElimin
                         <Package2 size={14} className="shrink-0 text-slate-400" />
                         <span className="flex-1 text-sm text-slate-800">
                           {p.nombre}
+                          {unidadSinDe(p.id) && <span className="ml-2 rounded bg-blue-50 px-1.5 py-0.5 text-xs font-medium text-blue-700">SIN: {unidadSinDe(p.id)}</span>}
                           {p.es_base
                             ? <span className="ml-2 text-xs text-slate-400">= 1 unidad base</span>
                             : <span className="ml-2 text-xs text-slate-400">

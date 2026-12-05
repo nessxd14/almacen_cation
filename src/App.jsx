@@ -3,7 +3,7 @@ import { Routes, Route, Navigate, useParams, useSearchParams } from "react-route
 import {
   ClipboardList, Scale, ArrowUpFromLine, Boxes, Settings, BookOpen, Warehouse,
   History, ShoppingBag, ShoppingCart, Images, Loader, LogOut, Truck, DollarSign, Building2, Tags,
-  AlertTriangle, PackageCheck, Smartphone,
+  AlertTriangle, PackageCheck, Smartphone, FileCheck2,
   Menu, X, ChevronRight,
 } from "lucide-react";
 
@@ -32,6 +32,7 @@ import SurtidoApp         from "./SurtidoApp";
 import FichasEtiquetasApp from "./FichasEtiquetasApp";
 import FichaProductoPage  from "./FichaProductoPage";
 import FichaUbicacionPage from "./FichaUbicacionPage";
+import HomologacionSinApp from "./HomologacionSinApp";
 import LoginScreen        from "./LoginScreen";
 import { useAuth } from "./lib/useAuth";
 import { useSucursal } from "./lib/useSucursal";
@@ -53,6 +54,7 @@ const TABS = [
   { id: "fichas",     label: "Fichas y etiquetas", icon: Tags,        Comp: FichasEtiquetasApp },
   { id: "precios",    label: "Precios",       icon: DollarSign,      Comp: PreciosApp },
   { id: "revision",   label: "Revisión",      icon: Images,          Comp: RevisionCapturas },
+  { id: "homologacion", label: "Homologación SIN", icon: FileCheck2,  Comp: HomologacionSinApp },
 
   { id: "pedidos",    label: "Pedidos",       icon: ShoppingBag,     Comp: PedidosApp },
   { id: "movil",      label: "Operaciones móvil", icon: Smartphone,   Comp: OperacionesMovilApp },
@@ -71,15 +73,16 @@ const TABS = [
 // pertenece a ningún grupo.
 const GRUPOS = [
   { id: "existencias",  label: "Existencias",  icon: Warehouse,  tabs: ["inventario", "conteo", "reportes", "surtido", "faltantes", "concilia", "huerfanos"] },
-  { id: "catalogo-grp", label: "Catálogo",     icon: BookOpen,   tabs: ["catalogo", "fichas", "precios", "revision"] },
+  { id: "catalogo-grp", label: "Catálogo",     icon: BookOpen,   tabs: ["catalogo", "fichas", "precios", "revision", "homologacion"] },
   { id: "movimientos",  label: "Movimientos",  icon: Truck,      tabs: ["pedidos", "movil", "compras", "ventadirecta", "traslados", "historial", "oper"] },
   { id: "admin-grp",    label: "Admin",        icon: Settings,   tabs: ["admin"] },
 ];
 
 // Tabs administrativos, ocultos para rol 'operario' — confirmado por Ness,
 // no ampliar esta lista sin volver a confirmar. ("revision" agregado por
-// brief_formulario_revision_capturas.md, que pide admin-only explícito.)
-const TABS_SOLO_ADMIN = new Set(["admin", "concilia", "huerfanos", "revision"]);
+// brief_formulario_revision_capturas.md, que pide admin-only explícito;
+// "homologacion", por el brief de Homologación SIN.)
+const TABS_SOLO_ADMIN = new Set(["admin", "concilia", "huerfanos", "revision", "homologacion"]);
 const ACCESOS_MOVILES = ["inventario", "conteo", "movil", "pedidos"];
 
 export default function App() {

@@ -12,6 +12,8 @@ import EscanerCodigo from "./EscanerCodigo";
 import { ubicacionesParaOperacion, calcularPick, crearPedido, despacharLinea, buscarAgrupado, stockPorSucursalBatch } from "./lib/operaciones";
 import { agregarAlBorrador } from "./lib/pedidoBorrador";
 import { useUsuarioActual } from "./lib/useAuth";
+import { useHomologacionSin } from "./lib/useHomologacionSin";
+import { lineaSinCatalogo } from "./lib/homologacionSin";
 import { useSucursal } from "./lib/useSucursal";
 import { metaProducto, marcaFmt } from "./lib/producto";
 import { sumaStockPorSucursal, desgloseStockPorSucursal, textoDesgloseSucursal, cantidadesIndicador, estadoStock, ESTADOS_STOCK, ORDEN_ESTADOS_STOCK } from "./lib/stockSucursal";
@@ -200,6 +202,7 @@ function DetalleProducto({ producto, onClose, onActualizado, onEliminado }) {
   const [revision, setRevision] = useState(0);
   const [mostrarUbicaciones, setMostrarUbicaciones] = useState(false);
   const [mostrarEtiqueta, setMostrarEtiqueta] = useState(false);
+  const sin = useHomologacionSin(producto.id, revision);
 
   useEffect(() => {
     let activo = true;
@@ -400,6 +403,9 @@ function DetalleProducto({ producto, onClose, onActualizado, onEliminado }) {
                 </section>
               )}
 
+              {sin.datos && (
+                <p className="text-xs font-medium text-slate-600">{lineaSinCatalogo(sin.datos.producto, sin.datos.presentaciones, sin.datos.catalogos)}</p>
+              )}
               {/* Presentaciones e identificadores */}
               <section>
                 <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
