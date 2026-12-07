@@ -8,7 +8,10 @@ const uid = n => `00000000-0000-0000-0000-${String(n).padStart(12,'0')}`;
 const rpc = async (a,id=null,d={}) => (await db.query('select public.operar_reporte_almacen($1,$2,$3::jsonb) r',[a,id,JSON.stringify(d)])).rows[0].r;
 const login = async n => {await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[uid(n)]);await db.exec('set role authenticated');};
 const root = async fn => {await db.exec('reset role');try{return await fn();}finally{await db.exec('set role authenticated');}};
-const fecha = '2026-10-19';
+// Fecha relativa a hoy: la hoja suma ítems cíclicos cuando su último conteo supera
+// la frecuencia (30 días), medida contra el reloj real. Una fecha fija caduca la prueba.
+const diaLaPaz = atras => new Date(Date.now() - (atras*24+4)*3600000).toISOString().slice(0,10);
+const fecha = diaLaPaz(2);
 const momento = hora => `${fecha}T${hora}:00-04:00`;
 try {
   await crearEsquemaConteo(db);
@@ -74,6 +77,7 @@ try {
   await login(2);
   let tarde=await rpc('crear',null,{sucursal_id:1,fecha,turno:'TARDE',solicitud:uid(21)});
   assert.equal(tarde.anterior.id,id,'El turno siguiente enlaza su entrega anterior');
+  assert.deepEqual(tarde.lineas.map(l=>l.producto_id),[1],'La tarde solo arrastra el pendiente');
   tarde=await rpc('guardar',tarde.reporte.id,{version:tarde.reporte.version,lineas:tarde.lineas.map(li=>({id:li.id,empaques:9,sueltas:5,contado_en:momento('21:00')}))});
   tarde=await rpc('comparar',tarde.reporte.id,{version:tarde.reporte.version});
   await assert.rejects(()=>rpc('entregar',tarde.reporte.id,{version:tarde.reporte.version}),/turno anterior debe estar recibido/);
@@ -94,7 +98,7 @@ try {
   await assert.rejects(()=>rpc('resolver',id,{version:d.reporte.version,linea_id:bol.id,sesion_id:999,observacion:'Sin respaldo'}),/conteo controlado aplicado/);
   await rpc('programar',null,{sucursal_id:1,fecha,producto_id:1,ubicacion_id:1,frecuencia_dias:7});
   const plan=await rpc('plan',null,{sucursal_id:1,fecha});assert.equal(plan.items.find(x=>x.producto_id===1).frecuencia_dias,7);
-  const inicio=await rpc('inicio',null,{sucursal_id:1,fecha:'2026-10-20'});assert(inicio.reportes.some(x=>x.id===id),'Pendientes recibidos siguen visibles');
+  const inicio=await rpc('inicio',null,{sucursal_id:1,fecha:diaLaPaz(1)});assert(inicio.reportes.some(x=>x.id===id),'Pendientes recibidos siguen visibles');
   await root(()=>db.exec(`insert into sesion_conteo(id,nombre) values(999,'Verificación QA aplicada');
     insert into inventario_control.sesion(id,sucursal_id,ubicacion_id,estado,cerrada_en) values(999,1,1,'APLICADA',clock_timestamp());
     insert into inventario_control.producto(sesion_id,producto_id) values(999,1)`));
