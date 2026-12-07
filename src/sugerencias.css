@@ -1,0 +1,35 @@
+/* Sugerencias en el campo (CampoSugerido) y etiqueta interna del formulario. */
+.cs-campo { min-width: 0; }
+.cs-control { position: relative; border-radius: 8px; }
+.cs-aceptado { animation: cs-pulso .7s ease-out; }
+.cs-control input.cs-fantasma { border-style: dashed; background: #f8fafc; }
+.cs-control input.cs-fantasma::placeholder { color: #64748b; opacity: 1; }
+.cs-usar-fantasma { position: absolute; right: 8px; bottom: 8px; line-height: 0; }
+.cs-campo kbd,.ei-card kbd { padding: 0 5px; border: 1px solid #cbd5e1; border-bottom-width: 2px; border-radius: 4px; background: #fff; color: #475569; font: inherit; font-size: 11px; font-weight: 600; line-height: 16px; }
+.cs-fila { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 6px; padding: 8px 10px; border: 1px dashed #cbd5e1; border-radius: 8px; background: #f8fafc; text-align: left; animation: cs-entra .3s ease-out both; }
+.cs-pastilla { flex: none; padding: 1px 7px; border-radius: 999px; background: #e2e8f0; color: #475569; font-size: 11px; font-weight: 600; }
+.cs-valor { flex: 1; min-width: 0; color: #475569; font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+.cs-usar,.cs-nota { color: #64748b; font-size: 11px; }
+.cs-nota { margin-top: 6px; }
+.cs-cargando { height: 30px; margin-top: 6px; padding: 0 10px; border-radius: 8px; color: #64748b; font-size: 12px; line-height: 30px; background: linear-gradient(90deg,#f1f5f9 0,#e2e8f0 50%,#f1f5f9 100%); background-size: 400px 100%; animation: cs-brillo 1.2s linear infinite; }
+
+.ei-cards { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; }
+.ei-card { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 12px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; text-align: left; transition: border-color .2s ease, background-color .2s ease, transform .15s ease; }
+.ei-card[aria-checked="true"] { border-color: #0f172a; background: #f8fafc; box-shadow: inset 0 0 0 1px #0f172a; }
+.ei-card.ei-sugerida { border: 1px dashed #64748b; background: #f8fafc; }
+.ei-card:active { transform: scale(.98); }
+.ei-marca { display: flex; align-items: center; gap: 4px; align-self: flex-start; margin-top: 4px; padding: 1px 7px; border-radius: 999px; background: #e2e8f0; color: #475569; font-size: 11px; font-weight: 600; }
+.ei-temporadas button { min-height: 30px; padding: 0 12px; border: 1px solid #cbd5e1; border-radius: 999px; background: #fff; color: #334155; font-size: 13px; }
+.ei-temporadas button[aria-pressed="true"] { border-color: #0f172a; background: #0f172a; color: #fff; }
+.ei-temporadas button .cuenta { color: #64748b; font-size: 12px; }
+.ei-temporadas button[aria-pressed="true"] .cuenta { color: #cbd5e1; }
+.ei-temporadas button.ei-nueva { border-style: dashed; border-color: #94a3b8; }
+
+@keyframes cs-pulso { from { box-shadow: 0 0 0 0 rgba(37,99,235,.45); } to { box-shadow: 0 0 0 8px rgba(37,99,235,0); } }
+@keyframes cs-entra { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+@keyframes cs-brillo { from { background-position: -200px 0; } to { background-position: 200px 0; } }
+@media (max-width:600px) { .ei-cards { grid-template-columns: minmax(0,1fr); } }
+@media (prefers-reduced-motion:reduce) {
+  .cs-aceptado,.cs-fila,.cs-cargando { animation: none; }
+  .ei-card { transition: none; }
+}

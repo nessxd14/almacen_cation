@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import EditarProducto from './EditarProducto';
 
-const sim = vi.hoisted(() => ({ rol: 'admin', tablas: {}, escrituras: [], errorEscritura: null, consultas: [], rpc: {} }));
+const sim = vi.hoisted(() => ({ rol: 'admin', tablas: {}, escrituras: [], errorEscritura: null, consultas: [], rpc: {}, historial: [] }));
 
 // Cliente falso encadenable: cada from() resuelve con sim.tablas[tabla] y
 // registra insert/update en sim.escrituras.
@@ -36,6 +36,9 @@ vi.mock('./lib/useAuth', () => ({ useUsuarioActual: () => ({ id: 'qa', nombre: '
 vi.mock('./CatalogDialog', () => ({ default: ({ children }) => <div>{children}</div> }));
 vi.mock('./EscanerCodigo', () => ({ default: () => null }));
 vi.mock('./ImagenProducto', () => ({ default: () => null }));
+vi.mock('./HistorialApp', () => ({
+  HistorialMovimientos: ({ productoId }) => { sim.historial.push(productoId); return <p>kardex de {productoId}</p>; },
+}));
 
 const base = { id: 1, nombre: 'Hoja', es_base: true, activo: true, factor_unidad_base: 1, identificador: [] };
 const paquete = { id: 2, nombre: 'PAQUETE', es_base: false, activo: true, factor_unidad_base: 500, precio: 30, identificador: [] };
@@ -81,7 +84,7 @@ describe('presentaciones en el editor de producto', () => {
 
   it('precios: placeholder calculado y vacío guarda null', async () => {
     await montar();
-    await click(botones().filter(b => b.textContent.includes('Precios'))[0]);
+    await click(botones().filter(b => b.textContent.includes('Público'))[0]);
     const mayoreo = campo('Precio Mayoreo de PAQUETE');
     expect(mayoreo.placeholder).toContain('15.000,00 (calculado)');
     const publico = campo('Precio Público de PAQUETE');
@@ -181,5 +184,65 @@ describe('facturación SIN en el editor', () => {
   it.each(['admin', 'gerente'])('%s tiene el botón «Revisar homologación»', async (rol) => {
     await montarSin(rol);
     expect(boton('Revisar homologación')).toBeDefined();
+  });
+});
+
+describe('pestañas del editor', () => {
+  const pestanas = () => [...contenedor.querySelectorAll('[role="tab"]')];
+  const pestana = (texto) => pestanas().find(t => t.textContent.startsWith(texto));
+  async function abrir(producto = {}) {
+    sim.tablas = { presentacion: [base], producto: { ficha_md: null }, v_presentacion_precio: [], libro_categoria: [{ id: 6, nombre: 'Novelas' }], pedido_linea: [], solicitud_traslado_linea: [] };
+    await act(async () => { root.render(<EditarProducto producto={{ id: 9, nombre: 'CUADERNO', unidad_base: 'Hoja', ...producto }} onClose={() => {}} />); });
+  }
+
+  it('muestra la ficha técnica ya guardada', async () => {
+    await abrir();
+    sim.tablas.producto = { ficha_md: '# Ficha guardada' };
+    await act(async () => { root.render(<EditarProducto key="con-ficha" producto={{ id: 9, nombre: 'CUADERNO', unidad_base: 'Hoja' }} onClose={() => {}} />); });
+    await click(pestana('Ficha técnica'));
+    expect(campo('Contenido de la ficha técnica').value).toBe('# Ficha guardada');
+  });
+
+  it('producto tiene 8 y libro 6', async () => {
+    await abrir();
+    expect(pestanas().map(t => t.textContent)).toEqual(['Datos generales', 'Etiqueta', 'Precios', 'Presentaciones', 'Fotografías', 'Ficha técnica', 'SIN', 'Historial']);
+    await act(async () => root.unmount());
+    root = createRoot(contenedor);
+    await abrir({ tipo: 'libro', libro_categoria_id: 6 });
+    expect(pestanas().map(t => t.textContent)).toEqual(['Datos generales', 'Precios', 'Fotografías', 'Ficha técnica', 'SIN', 'Historial de movimientos']);
+    expect(contenedor.textContent).toContain('Presentaciones y códigos');
+  });
+
+  it('el historial no se pide hasta abrir su pestaña', async () => {
+    sim.historial = [];
+    await abrir();
+    expect(sim.historial).toEqual([]);
+    await click(pestana('Historial'));
+    expect(sim.historial).toContain(9);
+    expect(contenedor.textContent).toContain('kardex de 9');
+  });
+
+  it('guarda la etiqueta con «Guardar cambios» y marca la pestaña sin guardar', async () => {
+    await abrir({ etiqueta_interna: 'temporada', temporada: 'Escolar' });
+    await click(pestana('Etiqueta'));
+    expect(pestana('Etiqueta').querySelector('[aria-label="Cambios sin guardar"]')).toBeNull();
+    await click([...contenedor.querySelectorAll('[role="radio"]')][0]);
+    expect(pestana('Etiqueta').querySelector('[aria-label="Cambios sin guardar"]')).not.toBeNull();
+    await click(boton('Guardar cambios'));
+    expect(sim.escrituras.at(-1).datos).toMatchObject({ etiqueta_interna: 'importado', temporada: null });
+    expect(pestana('Etiqueta').querySelector('[aria-label="Cambios sin guardar"]')).toBeNull();
+  });
+
+  it('un libro no manda etiqueta', async () => {
+    await abrir({ tipo: 'libro', libro_categoria_id: 6, etiqueta_interna: 'continuo' });
+    await click(boton('Guardar cambios'));
+    expect(sim.escrituras.at(-1).datos).not.toHaveProperty('etiqueta_interna');
+  });
+
+  it('quien no es admin ve precios bloqueados', async () => {
+    sim.rol = 'almacenero';
+    await abrir();
+    expect(contenedor.textContent).toContain('Solo un administrador puede ver y cambiar los precios.');
+    expect(campo('Precio Tienda (Retail)')).toBeNull();
   });
 });

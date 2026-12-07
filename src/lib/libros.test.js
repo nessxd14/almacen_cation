@@ -93,6 +93,7 @@ describe("catálogo y edición", () => {
     expect(payloadCambioTipo("libro", { categoriaId: "6", autor: "A" })).toEqual({
       tipo: "libro", libro_categoria_id: 6, libro_autor: "A", libro_edicion: null,
       precio_mayoreo: null, precio_institucion: null, precio_corporativo: null,
+      etiqueta_interna: "continuo", temporada: null,
     });
     expect(payloadCambioTipo("producto")).toEqual({ tipo: "producto", libro_categoria_id: null, libro_autor: null, libro_edicion: null });
   });
