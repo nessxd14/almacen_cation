@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // =====================================================================
 //  WMS — MINIATURAS DE FOTOS DE PRODUCTO (backfill de una sola vez)
 //
