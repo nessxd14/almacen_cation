@@ -30,6 +30,8 @@ export function formVacio(tipo = TIPO_PRODUCTO) {
     cantidadInicial: "",
     mostrarFicha: false,
     fichaMd: "",
+    etiqueta: null,       // etiqueta interna (solo productos)
+    temporada: "",
   };
 }
 
@@ -60,10 +62,12 @@ export function validarTipo(form) {
 }
 
 const numeroONull = (v) => (v === "" ? null : Number(v));
+const columnasFicha = (form, ahoraIso) =>
+  (form.mostrarFicha && form.fichaMd.trim() ? { ficha_md: form.fichaMd.trim(), ficha_actualizada_en: ahoraIso } : {});
 
 // Payload de INSERT en producto. Los precios solo viajan para admin. Un libro
-// nunca manda precios de canal (quedan NULL). El producto conserva el payload
-// de siempre, sin columnas nuevas.
+// nunca manda precios de canal (quedan NULL) ni etiqueta interna (la fija un
+// trigger). La etiqueta solo viaja si se eligió una.
 export function construirPayloadProducto(form, { esAdmin, ahoraIso }) {
   if (form.tipo === TIPO_LIBRO) {
     return {
@@ -77,6 +81,7 @@ export function construirPayloadProducto(form, { esAdmin, ahoraIso }) {
       libro_autor: form.autor.trim() || null,
       libro_edicion: form.edicion.trim() || null,
       ...(esAdmin ? { precio_base: numeroONull(form.precios.precio_base) } : {}),
+      ...columnasFicha(form, ahoraIso),
     };
   }
   const p = form.precios;
@@ -92,7 +97,11 @@ export function construirPayloadProducto(form, { esAdmin, ahoraIso }) {
       precio_institucion: numeroONull(p.precio_institucion),
       precio_corporativo: numeroONull(p.precio_corporativo),
     } : {}),
-    ...(form.mostrarFicha && form.fichaMd.trim() ? { ficha_md: form.fichaMd.trim(), ficha_actualizada_en: ahoraIso } : {}),
+    ...columnasFicha(form, ahoraIso),
+    ...(form.etiqueta ? {
+      etiqueta_interna: form.etiqueta,
+      temporada: form.etiqueta === "temporada" ? form.temporada.trim() || null : null,
+    } : {}),
   };
 }
 
@@ -125,6 +134,8 @@ export function payloadCambioTipo(destino, { categoriaId, autor = "", edicion = 
       precio_mayoreo: null,
       precio_institucion: null,
       precio_corporativo: null,
+      etiqueta_interna: "continuo",
+      temporada: null,
     };
   }
   return { tipo: TIPO_PRODUCTO, libro_categoria_id: null, libro_autor: null, libro_edicion: null };

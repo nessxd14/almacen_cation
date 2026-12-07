@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import NuevoProducto from './NuevoProducto';
 
-const sim = vi.hoisted(() => ({ rol: 'admin', inserts: [], errorFoto: null, subidas: [] }));
+const sim = vi.hoisted(() => ({ rol: 'admin', inserts: [], errorFoto: null, subidas: [], parecidos: [], errorParecidos: null }));
 
 vi.mock('./supabaseClient', () => {
   const from = (tabla) => {
@@ -23,7 +23,10 @@ vi.mock('./supabaseClient', () => {
     };
     return q;
   };
-  return { supabase: { from } };
+  const rpc = async (nombre) => (nombre === 'productos_parecidos'
+    ? { data: sim.parecidos, error: sim.errorParecidos }
+    : { data: null, error: null });
+  return { supabase: { from, rpc } };
 });
 vi.mock('./lib/useAuth', () => ({ useUsuarioActual: () => ({ id: 'qa', nombre: 'QA', rol: sim.rol }) }));
 vi.mock('./lib/useSucursal', () => ({ useSucursal: () => ({ sucursales: [{ id: 1, tipo: 'fisica', nombre: 'Almacén Central' }, { id: 2, tipo: 'fisica', nombre: 'Tienda' }], nombreSucursal: () => '' }) }));
@@ -71,7 +74,7 @@ beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   globalThis.URL.createObjectURL = () => 'blob:x';
   globalThis.URL.revokeObjectURL = () => {};
-  sim.rol = 'admin'; sim.inserts = []; sim.errorFoto = null; sim.subidas = [];
+  sim.rol = 'admin'; sim.inserts = []; sim.errorFoto = null; sim.subidas = []; sim.parecidos = []; sim.errorParecidos = null;
   contenedor = document.createElement('div'); document.body.append(contenedor); root = createRoot(contenedor);
 });
 afterEach(async () => { await act(async () => root.unmount()); contenedor.remove(); });
@@ -152,5 +155,81 @@ describe('ventana de éxito', () => {
       await cerrar();
       expect(onCreado).toHaveBeenCalledWith(77);
     }
+  });
+});
+
+const pestanas = () => [...contenedor.querySelectorAll('[role="tab"]')];
+const pestana = (texto) => pestanas().find(t => t.textContent.startsWith(texto));
+const radio = (texto) => [...contenedor.querySelectorAll('[role="radio"]')].find(b => b.textContent.trim().startsWith(texto));
+const productoInsertado = () => sim.inserts.find(i => i.tabla === 'producto').datos;
+async function salirDelNombre() {
+  await act(async () => { q('#np-nombre').dispatchEvent(new FocusEvent('focusout', { bubbles: true })); });
+  await act(async () => { await new Promise(r => setTimeout(r, 450)); });
+}
+const mochila = (id, similitud, extra = {}) => ({ id, nombre: `MOCHILA ${id}`, marca: 'Tuki', stock_total: 12, similitud, etiqueta_interna: 'temporada', temporada: 'Escolar', ...extra });
+
+describe('pestañas del alta', () => {
+  it('producto tiene 7 y libro 5, sin Etiqueta', async () => {
+    await montar();
+    expect(pestanas().map(t => t.textContent)).toEqual(['Datos generales1', 'Etiqueta', 'Precios', 'Presentaciones', 'Ficha técnica', 'SIN', 'Historial']); // 1 = sugerencia pendiente
+    await elegirLibro();
+    expect(pestanas()).toHaveLength(5);
+    expect(pestana('Etiqueta')).toBeUndefined();
+    expect(pestana('Historial de movimientos')).toBeDefined();
+  });
+
+  it('Temporada exige «¿Qué temporada?»: salta a la pestaña y enfoca el campo', async () => {
+    await montar();
+    await escribir(q('#np-nombre'), 'Mochila');
+    await click(pestana('Etiqueta'));
+    await click(radio('Temporada'));
+    await click(pestana('Datos generales'));
+    await click(boton('Crear producto'));
+    expect(sim.inserts).toHaveLength(0);
+    expect(pestana('Etiqueta').getAttribute('aria-selected')).toBe('true');
+    expect(pestana('Etiqueta').querySelector('[aria-label="Hay un error"]')).not.toBeNull();
+    expect(document.activeElement.id).toBe('np-temporada');
+
+    await escribir(q('#np-temporada'), '  Escolar ');
+    await click(boton('Crear producto'));
+    expect(productoInsertado()).toMatchObject({ etiqueta_interna: 'temporada', temporada: 'Escolar' });
+  });
+
+  it('pasar de producto a libro descarta la etiqueta', async () => {
+    await montar();
+    await escribir(q('#np-nombre'), 'Rayuela');
+    await click(radio('Importado'));
+    await elegirLibro();
+    await escribir(q('#np-categoria'), 6);
+    await click(boton('Crear libro'));
+    expect(productoInsertado()).not.toHaveProperty('etiqueta_interna');
+    expect(productoInsertado()).not.toHaveProperty('temporada');
+  });
+
+  it('parecidos: aviso de duplicado y etiqueta sugerida con «Usar todas»', async () => {
+    sim.parecidos = [mochila(1, 0.7), mochila(2, 0.6), mochila(3, 0.5), mochila(4, 0.4, { etiqueta_interna: 'importado', temporada: null })];
+    await montar();
+    expect(contenedor.textContent).toContain('1 sugerencia sin revisar');
+    await escribir(q('#np-nombre'), 'Mochila escolar');
+    await salirDelNombre();
+    expect(contenedor.textContent).toContain('Parecido a uno que ya existe: MOCHILA 1 · Tuki · 12 en stock');
+    expect(contenedor.textContent).toContain('Los 3 productos más parecidos son Temporada · Escolar.');
+    expect(contenedor.textContent).toContain('2 sugerencias sin revisar');
+    await click(boton('No es el mismo'));
+    expect(contenedor.textContent).not.toContain('Parecido a uno que ya existe');
+    await click(boton('Usar todas'));
+    expect(contenedor.textContent).not.toContain('sin revisar');
+    await click(boton('Crear producto'));
+    expect(productoInsertado()).toMatchObject({ unidad_base: 'Unidad', etiqueta_interna: 'temporada', temporada: 'Escolar' });
+  });
+
+  it('si la consulta de parecidos falla no bloquea nada', async () => {
+    sim.errorParecidos = { message: 'offline' };
+    await montar();
+    await escribir(q('#np-nombre'), 'Mochila escolar');
+    await salirDelNombre();
+    expect(contenedor.textContent).toContain('Sin sugerencias por ahora. Podés seguir cargando como siempre.');
+    await click(boton('Crear producto'));
+    expect(productoInsertado().nombre).toBe('Mochila escolar');
   });
 });

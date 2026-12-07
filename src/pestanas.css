@@ -1,0 +1,33 @@
+/* Pestañas estilo Chrome. --pc-banda y --pc-superficie los fija cada diálogo. */
+.pc-banda { flex: none; padding: 6px 6px 0; background: var(--pc-banda, #e5ebf2); }
+.pc-lista { position: relative; display: flex; gap: 4px; height: 40px; padding: 0 10px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.pc-lista::-webkit-scrollbar { display: none; }
+.pc-forma { position: absolute; left: 0; bottom: 0; height: 40px; border-radius: 10px 10px 0 0; background: var(--pc-superficie, #fff); box-shadow: 0 -1px 3px rgba(15,23,42,.06); transition: transform .38s cubic-bezier(.3,1.25,.5,1), width .38s cubic-bezier(.3,1.25,.5,1); }
+.pc-forma::before,.pc-forma::after { content: ""; position: absolute; bottom: 0; width: 10px; height: 10px; }
+.pc-forma::before { left: -10px; background: radial-gradient(circle at 0 0, transparent 10px, var(--pc-superficie, #fff) 10.5px); }
+.pc-forma::after { right: -10px; background: radial-gradient(circle at 100% 0, transparent 10px, var(--pc-superficie, #fff) 10.5px); }
+.pc-pestana { position: relative; z-index: 1; display: flex; flex: 0 1 auto; align-items: center; gap: 6px; min-width: 92px; height: 40px; padding: 0 12px; border-radius: 10px 10px 0 0; color: #475569; font-size: 13px; font-weight: 500; transition: color .2s ease, background-color .2s ease; }
+.pc-pestana svg { flex: none; }
+.pc-pestana[aria-selected="true"] { color: #0f172a; font-weight: 600; }
+.pc-pestana:focus-visible { outline: 2px solid #4d92e8; outline-offset: -3px; }
+.pc-texto { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc-separador { position: absolute; left: -3px; top: 12px; width: 1px; height: 16px; background: #94a3b8; transition: opacity .25s ease; }
+.pc-separador[data-oculto="true"] { opacity: 0; }
+.pc-badge { flex: none; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #2563eb; color: #fff; font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; animation: pc-pop .3s ease-out both; }
+.pc-punto { flex: none; width: 7px; height: 7px; border-radius: 50%; animation: pc-pop .3s ease-out both; }
+.pc-punto-error { background: #dc2626; }
+.pc-punto-pendiente { background: #d97706; }
+.pc-panel[hidden] { display: none !important; }
+.pc-desde-derecha { animation: pc-derecha .3s cubic-bezier(.2,.8,.2,1) both; }
+.pc-desde-izquierda { animation: pc-izquierda .3s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes pc-derecha { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
+@keyframes pc-izquierda { from { opacity: 0; transform: translateX(-18px); } to { opacity: 1; transform: none; } }
+@keyframes pc-pop { 0% { opacity: 0; transform: scale(.4); } 70% { transform: scale(1.15); } 100% { opacity: 1; transform: scale(1); } }
+@media (hover:hover) and (pointer:fine) { .pc-pestana[aria-selected="false"]:hover { background: rgba(255,255,255,.45); } }
+@media (max-width:700px) { .pc-pestana { flex-shrink: 0; } }
+.pc-sin-movimiento .pc-forma,.pc-sin-movimiento .pc-pestana,.pc-sin-movimiento .pc-separador { transition: none; }
+.pc-sin-movimiento .pc-badge,.pc-sin-movimiento .pc-punto { animation: none; }
+@media (prefers-reduced-motion:reduce) {
+  .pc-forma,.pc-pestana,.pc-separador { transition: none; }
+  .pc-badge,.pc-punto,.pc-desde-derecha,.pc-desde-izquierda { animation: none; }
+}
