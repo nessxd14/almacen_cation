@@ -16,10 +16,14 @@ export function esMueble(u) {
   return !!u && TIPOS_MUEBLE.includes(u.estante);
 }
 
+// Ranuras del gemelo digital: estante "Mueble", letra en `nivel` y "nivel-ranura" en
+// `compartimiento`. No va en TIPOS_MUEBLE: su estructura solo se edita en el gemelo.
+export const TIPO_GEMELO = "Mueble";
+
 /** "Estante A", "Pallet B"; para áreas especiales, su rótulo ("Faltantes") o "". */
 export function nombreMueble(u) {
   if (!u) return "";
-  if (esMueble(u)) return u.nivel ? `${u.estante} ${u.nivel}` : u.estante;
+  if (esMueble(u) || u.estante === TIPO_GEMELO) return u.nivel ? `${u.estante} ${u.nivel}` : u.estante;
   return u.estante || "";
 }
 
@@ -50,7 +54,7 @@ export function abreviaturaZona(zona) {
 export function codigoUbicacion(u) {
   if (!u) return "";
   const zona = abreviaturaZona(u.codigo_zona);
-  if (!esMueble(u)) return zona;
+  if (!esMueble(u) && u.estante !== TIPO_GEMELO) return zona;
   const mueble = `${u.estante[0]}${u.nivel || ""}`;
   return [zona, mueble, u.compartimiento].filter(Boolean).join("-");
 }

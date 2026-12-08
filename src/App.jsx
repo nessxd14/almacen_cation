@@ -4,7 +4,7 @@ import {
   ClipboardList, Scale, ArrowUpFromLine, Boxes, Settings, BookOpen, Warehouse,
   History, ShoppingBag, ShoppingCart, Images, Loader, LogOut, Truck, DollarSign, Building2, Tags,
   AlertTriangle, PackageCheck, Smartphone, FileCheck2,
-  Menu, X, ChevronRight,
+  Menu, X, ChevronRight, Box,
 } from "lucide-react";
 
 import ConteoApp          from "./ConteoApp";
@@ -21,6 +21,7 @@ import CatalogoApp        from "./CatalogoApp";
 import InventarioApp      from "./InventarioApp";
 import HistorialApp       from "./HistorialApp";
 import AdminApp           from "./AdminApp";
+import GemeloDigitalApp   from "./GemeloDigitalApp";
 import PedidosApp         from "./PedidosApp";
 import ComprasApp         from "./ComprasApp";
 import PedidoDetallePage  from "./PedidoDetallePage";
@@ -64,6 +65,7 @@ const TABS = [
   { id: "historial",  label: "Historial",     icon: History,         Comp: HistorialApp },
   { id: "oper",       label: "Operaciones",   icon: Boxes,           Comp: OperacionesApp },
 
+  { id: "gemelo",     label: "Gemelo digital", icon: Box,          Comp: GemeloDigitalApp, roles: ["admin", "gerente", "almacenero"] },
   { id: "admin",      label: "Admin",         icon: Settings,        Comp: AdminApp },
 ];
 
@@ -75,7 +77,7 @@ const GRUPOS = [
   { id: "existencias",  label: "Existencias",  icon: Warehouse,  tabs: ["inventario", "conteo", "reportes", "surtido", "faltantes", "concilia", "huerfanos"] },
   { id: "catalogo-grp", label: "Catálogo",     icon: BookOpen,   tabs: ["catalogo", "fichas", "precios", "revision", "homologacion"] },
   { id: "movimientos",  label: "Movimientos",  icon: Truck,      tabs: ["pedidos", "movil", "compras", "ventadirecta", "traslados", "historial", "oper"] },
-  { id: "admin-grp",    label: "Admin",        icon: Settings,   tabs: ["admin"] },
+  { id: "admin-grp",    label: "Admin",        icon: Settings,   tabs: ["gemelo", "admin"] },
 ];
 
 // Tabs administrativos, ocultos para rol 'operario' — confirmado por Ness,

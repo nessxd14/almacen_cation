@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   AlertCircle, Check, ChevronDown, LayoutGrid, Layers, MapPin, Pencil, Plus, Search, Star, Trash2, Warehouse, X,
@@ -8,8 +8,9 @@ import { fetchAll } from "./lib/fetchAll";
 import { sanearFiltro } from "./lib/filtroTexto";
 import { useSucursal } from "./lib/useSucursal";
 import { useUsuarioActual } from "./lib/useAuth";
+import { AppNavContext } from "./lib/appNavContext";
 import {
-  LETRAS, TIPOS_MUEBLE, abreviaturaZona, codigoUbicacion, compararUbicaciones, esMueble,
+  LETRAS, TIPOS_MUEBLE, TIPO_GEMELO, abreviaturaZona, codigoUbicacion, compararUbicaciones, esMueble,
   etiquetaUbicacion, rangoNumeros, siguienteLetra,
 } from "./lib/ubicacionTexto";
 
@@ -130,7 +131,14 @@ function mensajeErrorRpc(error) {
 function agruparZonas(ubicaciones) {
   const zonas = new Map();
   const especiales = [];
+  const gemelo = new Map();
   for (const u of [...ubicaciones].sort(compararUbicaciones)) {
+    if (u.estante === TIPO_GEMELO) {
+      const clave = `${u.codigo_zona}:${u.nivel}`;
+      if (!gemelo.has(clave)) gemelo.set(clave, { clave, zona: u.codigo_zona, letra: u.nivel, ranuras: 0 });
+      gemelo.get(clave).ranuras += 1;
+      continue;
+    }
     if (!esMueble(u)) { especiales.push(u); continue; }
     if (!zonas.has(u.codigo_zona)) zonas.set(u.codigo_zona, { zona: u.codigo_zona, sucursalId: u.sucursal_id, muebles: new Map() });
     const z = zonas.get(u.codigo_zona);
@@ -141,6 +149,7 @@ function agruparZonas(ubicaciones) {
   return {
     zonas: [...zonas.values()].map(z => ({ ...z, muebles: [...z.muebles.values()] })),
     especiales,
+    gemelo: [...gemelo.values()],
   };
 }
 
@@ -386,7 +395,8 @@ export default function MapaMuebles() {
 
   const resaltadas = useMemo(() => new Set(ubicacionesProducto.map(u => u.id)), [ubicacionesProducto]);
   const porId = useMemo(() => new Map(ubicaciones.map(u => [u.id, u])), [ubicaciones]);
-  const { zonas, especiales } = useMemo(() => agruparZonas(ubicaciones), [ubicaciones]);
+  const irAGemelo = useContext(AppNavContext)?.setTab;
+  const { zonas, especiales, gemelo } = useMemo(() => agruparZonas(ubicaciones), [ubicaciones]);
 
   // Lleva la vista al primer mueble donde está el producto.
   useEffect(() => {
@@ -605,6 +615,23 @@ export default function MapaMuebles() {
             </div>
           </section>
         ))
+      )}
+
+      {gemelo.length > 0 && (
+        <section aria-label="Muebles del gemelo digital" className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-bold text-slate-600">Muebles del gemelo digital (solo lectura)</h2>
+            {irAGemelo && <Boton onClick={() => irAGemelo("gemelo")}>Editar en Gemelo digital</Boton>}
+          </div>
+          <ul className="flex flex-wrap gap-2">
+            {gemelo.map(m => (
+              <li key={m.clave} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
+                <span className="block font-bold text-slate-700">Mueble {m.letra} · gemelo digital</span>
+                <span className="text-slate-500">{m.zona} · {m.ranuras} {m.ranuras === 1 ? "ranura" : "ranuras"}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       {especiales.length > 0 && (

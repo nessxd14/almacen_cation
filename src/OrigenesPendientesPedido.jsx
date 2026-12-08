@@ -7,7 +7,7 @@ export default function OrigenesPendientesPedido({pendientes,puedeDeclarar,ocupa
   const [abierta,setAbierta]=useState(null),[ubicaciones,setUbicaciones]=useState([]),[error,setError]=useState('');
   useEffect(()=>{
     let vigente=true;
-    supabase.from('ubicacion').select('id,codigo_zona,estante,nivel,compartimiento').eq('sucursal_id',sucursalId).eq('excluye_disponible',false).order('id').then(({data,error})=>{
+    supabase.from('ubicacion').select('id,codigo_zona,estante,nivel,compartimiento').eq('sucursal_id',sucursalId).eq('excluye_disponible',false).eq('activo',true).order('id').then(({data,error})=>{
       if(vigente){setUbicaciones(data||[]);setError(error?'No se pudieron consultar las ubicaciones. Reabre esta tanda para reintentar.':'');}
     },()=>{if(vigente)setError('No se pudieron consultar las ubicaciones. Reabre esta tanda para reintentar.');});
     return()=>{vigente=false;};

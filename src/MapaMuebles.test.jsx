@@ -157,3 +157,15 @@ describe('MapaMuebles', () => {
     expect(d).toContain('1 (2)');
   });
 });
+
+describe('MapaMuebles y el gemelo digital', () => {
+  it('agrupa las ranuras en un nodo de solo lectura por mueble', async () => {
+    db.tablas.ubicacion = [...db.tablas.ubicacion, fila(90, 'Mueble', 'A', '0-1', 'HUECO'), fila(91, 'Mueble', 'A', '0-2', 'HUECO')];
+    await montar();
+    const seccion = contenedor.querySelector('section[aria-label="Muebles del gemelo digital"]');
+    expect(seccion.textContent).toContain('Mueble A · gemelo digital');
+    expect(seccion.textContent).toContain('HUECO · 2 ranuras');
+    expect(seccion.querySelectorAll('li button')).toHaveLength(0);
+    expect(contenedor.querySelector('section[aria-label="Áreas especiales"]').textContent).not.toContain('0-1');
+  });
+});
