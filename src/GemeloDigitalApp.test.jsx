@@ -88,6 +88,7 @@ async function abrirResma() {
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   db.rpcs = []; db.pendiente = false;
+  window.happyDOM.setViewport({ width: 1400, height: 900 });
   contenedor = document.createElement('div');
   document.body.appendChild(contenedor);
   root = createRoot(contenedor);
@@ -133,7 +134,7 @@ describe('Gemelo digital', () => {
     await pulsar('Abrir mueble A');
     expect(contenedor.textContent).toContain('Soltar aquí');
     await pulsar('Ranura A-0-1');
-    expect(llamadas('gemelo_mover')[0].args).toEqual({ p_producto_id: 7, p_origen: 100, p_destino: 200 });
+    expect(llamadas('gemelo_mover')[0].args).toEqual({ p_producto_id: 7, p_origen: 100, p_destino: 200, p_saldo_esperado: 40 });
     expect(document.body.textContent).not.toContain('Moviendo RESMA CARTA');
   });
 

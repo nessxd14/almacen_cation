@@ -1,0 +1,396 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import GemeloDigitalApp from './GemeloDigitalApp';
+import { useModoGemelo } from './gemelo/useModoGemelo';
+import { MENSAJE_CAMBIO, nivelAntiguedad, textoAntiguedad } from './lib/gemelo';
+
+const db = vi.hoisted(() => ({ rpcs: [], rol: 'admin', errores: {}, codigo: null, porUbicar: 0 }));
+const haceDias = (n) => new Date(Date.now() - n * 86400000).toISOString();
+
+const caja = (id, nombre, cantidad, extra = {}) => ({
+  producto_id: id, nombre, sku_interno: `SKU-${id}`, tipo: 'producto', unidad_base: 'unidad', tamano_caja: null,
+  cantidad_base: cantidad, asignada: true, conteo_pendiente: null, ultimo_conteo: null, ultimo_conteo_en: null,
+  es_principal: false, lugares: 1, ...extra,
+});
+const zonas = {
+  1: { id: 1, codigo: 'HUECO', estado: 'activo', muebles: [{ id: 10, letra: 'A', nombre: null, niveles: [{ nivel: 0, ranuras: [
+    { ranura: 1, ubicacion_id: 100, bloqueo_motivo: null, cajas: [
+      caja(7, 'RESMA CARTA', 40, { ultimo_conteo_en: haceDias(2), es_principal: true, lugares: 2 }),
+      caja(8, 'CUADERNO', 3, { es_principal: true, lugares: 1 }),
+    ] },
+    { ranura: 2, ubicacion_id: 101, bloqueo_motivo: 'Rota', cajas: [] },
+    { ranura: 3, ubicacion_id: 102, bloqueo_motivo: null, cajas: [] },
+  ] }] }] },
+  2: { id: 2, codigo: 'GARAJE', estado: 'activo', muebles: [{ id: 20, letra: 'A', nombre: null, niveles: [{ nivel: 0, ranuras: [
+    { ranura: 1, ubicacion_id: 200, bloqueo_motivo: null, cajas: [caja(9, 'TIZA BLANCA', 5, { ultimo_conteo_en: haceDias(12) })] },
+  ] }] }] },
+};
+const pedido = {
+  tipo: 'pedido', id: 5, numero: 'PED-1043', cliente: 'Colegio Sur',
+  lineas: [
+    { n: 1, producto_id: 7, nombre: 'RESMA CARTA', unidad_base: 'unidad', cantidad_pendiente_base: 10, ubicacion_id: 100, zona_id: 1, zona: 'HUECO', mueble_id: 10, codigo: 'A-0-1', otras_ubicaciones: 1 },
+    { n: 2, producto_id: 9, nombre: 'TIZA BLANCA', unidad_base: 'unidad', cantidad_pendiente_base: 2, ubicacion_id: 200, zona_id: 2, zona: 'GARAJE', mueble_id: 20, codigo: 'A-0-1', otras_ubicaciones: 0 },
+    { n: 3, producto_id: 11, nombre: 'GOMA', unidad_base: 'unidad', cantidad_pendiente_base: 1, ubicacion_id: null, zona_id: null, zona: null, mueble_id: null, codigo: null, otras_ubicaciones: 0 },
+  ],
+};
+
+function responder(nombre, args) {
+  switch (nombre) {
+    case 'gemelo_almacenes': return { sucursal_id: 1, por_ubicar: { ubicacion_id: 58, cajas: db.porUbicar },
+      almacenes: Object.values(zonas).map((z) => ({ id: z.id, codigo: z.codigo, estado: 'activo', muebles: 1, ranuras: 3, ocupadas: 1, cajas: 2, pendientes: 0 })) };
+    case 'gemelo_zona': return zonas[args.p_zona_id];
+    case 'gemelo_avance': return { porcentaje: 25, cajas_por_ubicar: db.porUbicar };
+    case 'gemelo_contar_hoy': return { atrasadas: 4, cajas: [
+      { producto_id: 8, nombre: 'CUADERNO', ubicacion_id: 100, zona_id: 1, mueble_id: 10, codigo: 'A-0-1', ultimo_conteo_en: null },
+      { producto_id: 9, nombre: 'TIZA BLANCA', ubicacion_id: 200, zona_id: 2, mueble_id: 20, codigo: 'A-0-1', ultimo_conteo_en: haceDias(40) },
+    ] };
+    case 'gemelo_historial_ranura': return [{ en: haceDias(1), usuario: 'Beto', texto: 'Colocó RESMA CARTA desde Por ubicar' }];
+    case 'gemelo_pedidos_abiertos': return [{ tipo: 'pedido', id: 5, numero: 'PED-1043', cliente: 'Colegio Sur', lineas: 3, creado_en: haceDias(1) }];
+    case 'gemelo_ubicar_pedido': return pedido;
+    case 'gemelo_por_ubicar': return db.porUbicar ? [{ producto_id: 12, nombre: 'LAPIZ', sku_interno: 'SKU-12', unidad_base: 'unidad', cantidad_base: 6 }] : [];
+    case 'gemelo_origenes': return [];
+    case 'gemelo_producto': return { producto_id: args.p_producto_id, nombre: 'LAPIZ', unidad_base: 'unidad', por_ubicar_base: db.porUbicar ? 6 : 0, lugares: [] };
+    case 'gemelo_ranura_ver': return { ubicacion_id: args.p_ubicacion_id, zona_id: 1, zona: 'HUECO', mueble_id: 10, codigo: args.p_ubicacion_id === 100 ? 'A-0-1' : 'A-0-3' };
+    case 'resolver_identificador': return args.p_codigo === '777' ? [{ producto_id: 12 }] : [];
+    default: return null;
+  }
+}
+
+vi.mock('./supabaseClient', () => ({
+  supabase: {
+    rpc: (nombre, args) => {
+      db.rpcs.push({ nombre, args });
+      const error = db.errores[nombre];
+      return Promise.resolve(error ? { data: null, error: { message: error } } : { data: responder(nombre, args), error: null });
+    },
+  },
+}));
+vi.mock('./lib/useAuth', () => ({ useUsuarioActual: () => ({ id: 'u1', nombre: 'Ana', rol: db.rol }) }));
+vi.mock('./EscanerCodigo', () => ({
+  default: ({ onDetect }) => <button type="button" onClick={() => onDetect(db.codigo)}>SIMULAR ESCANEO</button>,
+}));
+
+let contenedor, root;
+const esperar = (ms = 0) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+async function montar({ rol = 'admin', ancho = 1400 } = {}) {
+  db.rol = rol;
+  window.happyDOM.setViewport({ width: ancho, height: 900 });
+  await act(async () => { root.render(<GemeloDigitalApp />); });
+  await esperar();
+}
+const boton = (texto, base = document.body) => [...base.querySelectorAll('button')]
+  .find((b) => b.getAttribute('aria-label') === texto || b.textContent.trim() === texto);
+const botonCon = (texto, base = document.body) => [...base.querySelectorAll('button')].find((b) => b.textContent.includes(texto));
+async function pulsar(elemento) {
+  const destino = typeof elemento === 'string' ? boton(elemento) : elemento;
+  expect(destino, `no se encontró ${elemento}`).toBeTruthy();
+  await act(async () => { destino.click(); });
+  await esperar();
+}
+const llamadas = (nombre) => db.rpcs.filter((r) => r.nombre === nombre);
+const cajaDe = (nombre) => [...contenedor.querySelectorAll('.gemelo-caja')].find((b) => b.getAttribute('aria-label').startsWith(nombre));
+const texto = () => document.body.textContent;
+const detalle = () => contenedor.querySelector('aside[aria-label="Detalle"]');
+async function escanear(codigo) {
+  db.codigo = codigo;
+  await pulsar('SIMULAR ESCANEO');
+}
+
+beforeEach(() => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  Object.assign(db, { rpcs: [], errores: {}, codigo: null, porUbicar: 1 });
+  window.history.replaceState(null, '', '/');
+  contenedor = document.createElement('div');
+  document.body.appendChild(contenedor);
+  root = createRoot(contenedor);
+});
+afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ''; });
+
+describe('antigüedad del conteo', () => {
+  it('verde hasta 7 días, ámbar hasta 30, rojo después o nunca', () => {
+    const ahora = new Date(2026, 11, 31, 12);
+    const dia = (n) => new Date(2026, 11, 31 - n, 23, 0).toISOString();
+    expect([0, 7, 8, 30, 31].map((n) => nivelAntiguedad(dia(n), ahora))).toEqual(['reciente', 'reciente', 'media', 'media', 'vieja']);
+    expect(nivelAntiguedad(null, ahora)).toBe('vieja');
+    expect([null, dia(0), dia(1), dia(5)].map((f) => textoAntiguedad(f, ahora)))
+      .toEqual(['Nunca contada', 'Contada hoy', 'Contada hace 1 día', 'Contada hace 5 días']);
+  });
+
+  it('pinta las cajas, muestra la leyenda y es excluyente con «Desfases»', async () => {
+    await montar();
+    await pulsar('Antigüedad del conteo');
+    expect(texto()).toContain('1 caja atrasada en HUECO');
+    expect(contenedor.querySelector('.gemelo-celda.is-edad-vieja')).toBeTruthy();
+    await pulsar('Abrir mueble A');
+    expect(cajaDe('RESMA CARTA').classList.contains('is-edad-reciente')).toBe(true);
+    expect(cajaDe('CUADERNO').classList.contains('is-edad-vieja')).toBe(true);
+    await pulsar(botonCon('Desfases ('));
+    expect(texto()).not.toContain('Último conteo:');
+    expect(cajaDe('CUADERNO').classList.contains('is-edad-vieja')).toBe(false);
+  });
+
+  it('«Para contar hoy» respeta el orden recibido y salta a la caja', async () => {
+    await montar();
+    const lista = contenedor.querySelector('section[aria-label="Para contar hoy"]');
+    expect([...lista.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
+      'A-0-1CUADERNONunca contada', 'A-0-1TIZA BLANCAContada hace 40 días',
+    ]);
+    expect(lista.textContent).toContain('4 atrasadas');
+    await pulsar(botonCon('TIZA BLANCA', lista));
+    expect(cajaDe('TIZA BLANCA').classList.contains('is-seleccionada')).toBe(true);
+    expect(texto()).toContain('Historial de la ranura');
+    expect(llamadas('gemelo_historial_ranura').at(-1).args).toEqual({ p_ubicacion_id: 200, p_limit: 5 });
+  });
+});
+
+describe('ubicación principal y ranura bloqueada', () => {
+  it('la estrella solo sale con más de una ubicación; marcar llama con la caja y la ranura', async () => {
+    await montar();
+    await pulsar('Abrir mueble A');
+    expect(cajaDe('RESMA CARTA').querySelector('.gemelo-estrella')).toBeTruthy();
+    expect(cajaDe('CUADERNO').querySelector('.gemelo-estrella')).toBeNull();
+    await pulsar(cajaDe('RESMA CARTA'));
+    expect(texto()).toContain('★ Ubicación principal · se repone primero');
+
+    await pulsar(botonCon('GARAJE'));
+    await pulsar('Abrir mueble A');
+    await pulsar(cajaDe('TIZA BLANCA'));
+    await pulsar('★ Marcar como ubicación principal');
+    expect(llamadas('gemelo_marcar_principal')[0].args).toEqual({ p_producto_id: 9, p_ubicacion_id: 200 });
+  });
+
+  it('no deja soltar ni agregar en una ranura bloqueada', async () => {
+    await montar();
+    await pulsar('Abrir mueble A');
+    expect(texto()).toContain('Bloqueada · Rota');
+    await pulsar(cajaDe('RESMA CARTA'));
+    await pulsar('Mover de ranura');
+    await pulsar('Ranura A-0-2');
+    expect(texto()).toContain('Ranura bloqueada: Rota');
+    expect(llamadas('gemelo_mover')).toHaveLength(0);
+    await pulsar('Cancelar');
+    await pulsar('Ranura A-0-2');
+    expect(texto()).toContain('Bloqueada · Rota. No se puede colocar ni soltar cajas aquí.');
+    expect(boton('+ Agregar caja a esta ranura')).toBeUndefined();
+    await pulsar('Desbloquear ranura');
+    expect(llamadas('gemelo_ranura_desbloquear')[0].args).toEqual({ p_ubicacion_id: 101 });
+  });
+
+  it('bloquear es solo del admin y el gerente no opera', async () => {
+    await montar({ rol: 'almacenero' });
+    await pulsar('Abrir mueble A');
+    await pulsar('Ranura A-0-3');
+    expect(boton('En limpieza')).toBeUndefined();
+    expect(boton('+ Agregar caja a esta ranura')).toBeTruthy();
+
+    await act(async () => { root.unmount(); });
+    root = createRoot(contenedor);
+    await montar({ rol: 'gerente' });
+    await pulsar('Abrir mueble A');
+    await pulsar(cajaDe('RESMA CARTA'));
+    expect(boton('Conteo correcto')).toBeUndefined();
+    expect(boton('★ Marcar como ubicación principal')).toBeUndefined();
+  });
+
+  it('el admin bloquea con un motivo', async () => {
+    await montar();
+    await pulsar('Abrir mueble A');
+    await pulsar('Ranura A-0-3');
+    await pulsar('Reservada');
+    expect(llamadas('gemelo_ranura_bloquear')[0].args).toEqual({ p_ubicacion_id: 102, p_motivo: 'Reservada' });
+  });
+});
+
+describe('Por ubicar', () => {
+  it('«Colocar» pasa a mover y la ranura tocada recibe la caja', async () => {
+    await montar({ rol: 'almacenero' });
+    expect(texto()).toContain('Reordenamiento · 25% ubicado');
+    await pulsar(botonCon('Por ubicar: 1 caja'));
+    await pulsar(boton('Colocar', document.querySelector('dialog')));
+    expect(document.querySelector('dialog')).toBeNull();
+    expect(texto()).toContain('Moviendo LAPIZ desde Por ubicar — toca la ranura destino');
+    await pulsar('Abrir mueble A');
+    await pulsar('Ranura A-0-3');
+    expect(llamadas('gemelo_colocar')[0].args).toEqual({ p_producto_id: 12, p_ubicacion_destino: 102, p_cantidad_base: 6 });
+  });
+
+  it('desde una ranura coloca directamente', async () => {
+    await montar();
+    await pulsar('Abrir mueble A');
+    await pulsar('Ranura A-0-3');
+    await pulsar('+ Agregar caja a esta ranura');
+    expect(document.querySelector('dialog').textContent).toContain('Elegir caja para HUECO · A-0-3');
+    await pulsar('Colocar aquí');
+    expect(llamadas('gemelo_colocar')[0].args).toEqual({ p_producto_id: 12, p_ubicacion_destino: 102, p_cantidad_base: 6 });
+  });
+
+  it('avisa cuando no queda nada', async () => {
+    db.porUbicar = 0;
+    await montar();
+    await pulsar(botonCon('Por ubicar: 0 cajas'));
+    expect(document.querySelector('dialog').textContent).toContain('Todo está ubicado. No quedan cajas en Por ubicar.');
+  });
+});
+
+describe('ubicar pedido', () => {
+  it('muestra el banner, numera las cajas, cuenta por almacén y marca lo que no tiene ubicación', async () => {
+    await montar();
+    await pulsar('Ubicar pedido');
+    await pulsar(botonCon('Pedido PED-1043', document.querySelector('dialog')));
+    expect(texto()).toContain('Ubicando Pedido PED-1043 · Colegio Sur — 3 productos · 2 ranuras en 2 almacenes. Las cajas numeradas son las del pedido.');
+    expect([...contenedor.querySelectorAll('nav[aria-label="Almacenes"] [title$="del pedido"]')].map((e) => e.textContent)).toEqual(['1', '1']);
+    expect(texto()).toContain('Sin ubicación');
+    expect(texto()).toContain('+1 más');
+    expect(contenedor.querySelector('.gemelo-celda.is-pedido')).toBeTruthy();
+    await pulsar('Abrir mueble A');
+    expect(cajaDe('RESMA CARTA').querySelector('.gemelo-linea').textContent).toBe('1');
+    expect(cajaDe('CUADERNO').classList.contains('is-atenuada')).toBe(true);
+    await pulsar(botonCon('GARAJE · A-0-1', detalle()));
+    expect(cajaDe('TIZA BLANCA').querySelector('.gemelo-linea').textContent).toBe('2');
+    await pulsar('Cerrar pedido');
+    expect(texto()).not.toContain('Ubicando Pedido');
+  });
+
+  it('se abre desde «Ver en el gemelo» y al cerrarlo limpia la dirección', async () => {
+    window.history.replaceState(null, '', '/?tab=gemelo&ver=pedido-5');
+    await montar();
+    expect(llamadas('gemelo_ubicar_pedido')[0].args).toEqual({ p_tipo: 'pedido', p_id: 5 });
+    await pulsar('Cerrar pedido');
+    expect(window.location.search).toBe('?tab=gemelo');
+  });
+});
+
+describe('cambios simultáneos', () => {
+  it('con GEMELO_CAMBIO avisa y vuelve a leer la zona', async () => {
+    await montar();
+    await pulsar('Abrir mueble A');
+    await pulsar(cajaDe('RESMA CARTA'));
+    db.errores.gemelo_conteo_registrar = 'GEMELO_CAMBIO: Esta caja cambió recién (otra persona la movió o contó).';
+    const antes = llamadas('gemelo_zona').length;
+    await pulsar('Conteo correcto');
+    expect(texto()).toContain(MENSAJE_CAMBIO);
+    expect(llamadas('gemelo_zona').length).toBeGreaterThan(antes);
+    expect(texto()).toContain('Caja seleccionada');
+  });
+});
+
+describe('etiquetas de ranura', () => {
+  it('imprime el mueble o una sola ranura con el QR GEMELO:U:{id}', async () => {
+    await montar();
+    await pulsar('Abrir mueble A');
+    await pulsar('Etiquetas QR');
+    const hoja = () => document.querySelector('[aria-label="Etiquetas de ranura"]');
+    expect(hoja().textContent).toContain('Etiquetas de ranura · HUECO · Mueble A');
+    expect(hoja().textContent).toContain('Hoja 1 de 1');
+    expect([...hoja().querySelectorAll('[data-valor]')].map((q) => q.dataset.valor)).toEqual(['GEMELO:U:100', 'GEMELO:U:101', 'GEMELO:U:102']);
+    await pulsar('Una ranura');
+    expect(hoja().querySelectorAll('.ge-etiqueta')).toHaveLength(1);
+    await pulsar('Cerrar etiquetas');
+    expect(hoja()).toBeNull();
+  });
+});
+
+describe('modos de pantalla', () => {
+  it('useModoGemelo según el ancho', async () => {
+    let modo;
+    const Sonda = () => { modo = useModoGemelo(); return null; };
+    for (const [ancho, esperado] of [[1400, 'escritorio'], [1024, 'tablet'], [820, 'tablet'], [390, 'celular']]) {
+      window.happyDOM.setViewport({ width: ancho, height: 900 });
+      await act(async () => { root.render(<Sonda key={ancho} />); });
+      expect(modo, `${ancho} px`).toBe(esperado);
+    }
+  });
+
+  it('tablet: el panel se abre al elegir, se cierra y el botón flotante cambia según el contexto', async () => {
+    await montar({ ancho: 1024 });
+    expect(detalle()).toBeNull();
+    await pulsar('Resumen de HUECO');
+    expect(detalle().textContent).toContain('Panel');
+    await pulsar('Cerrar panel');
+    await pulsar(botonCon('Mueble A'));
+    expect(boton('Resumen del mueble')).toBeTruthy();
+    await pulsar(cajaDe('RESMA CARTA'));
+    expect(detalle().textContent).toContain('Caja seleccionada');
+    await pulsar('Cerrar panel');
+    expect(detalle()).toBeNull();
+    await pulsar(cajaDe('RESMA CARTA'));
+    expect(detalle()).toBeTruthy();
+    await pulsar('Ubicar pedido');
+    await pulsar(botonCon('Pedido PED-1043', document.querySelector('dialog')));
+    await pulsar('Cerrar panel');
+    expect(boton('Ver Pedido PED-1043')).toBeTruthy();
+  });
+
+  it('«Modo celular» se abre a propósito y se puede volver', async () => {
+    await montar();
+    await pulsar('Modo celular');
+    expect(texto()).toContain('Apunta al QR de la ranura');
+    await pulsar('Volver al gemelo de escritorio');
+    expect(texto()).toContain('Gemelo digital · Almacén');
+  });
+});
+
+describe('celular', () => {
+  it('el QR de ranura la abre; un código de producto muestra la pista', async () => {
+    await montar({ rol: 'almacenero', ancho: 390 });
+    expect(texto()).toContain('Por ubicar · 1 caja');
+    await escanear('https://app/productos/12/ficha?sucursal=1');
+    expect(texto()).toContain('Ese código es de un producto. Escanea la etiqueta de la ranura.');
+    await esperar(1600);
+    await escanear('GEMELO:U:100');
+    expect(texto()).toContain('HUECO · Nivel 0 · Ranura 1');
+    expect(texto()).toContain('RESMA CARTA');
+    expect(boton('+ Colocar caja aquí')).toBeTruthy();
+  });
+
+  it('contar: «Conteo correcto» o «Ajustar al conteo»', async () => {
+    await montar({ rol: 'almacenero', ancho: 390 });
+    await escanear('GEMELO:U:100');
+    await pulsar('Contar');
+    expect(boton('Conteo correcto')).toBeTruthy();
+    await pulsar('−10');
+    expect(boton('Conteo correcto')).toBeUndefined();
+    expect(texto()).toContain('Se registrará como ajuste de −10 unidades.');
+    await pulsar('Ajustar al conteo');
+    expect(llamadas('gemelo_conteo_registrar')[0].args).toEqual({ p_producto_id: 7, p_ubicacion_id: 100, p_contado_base: 30, p_sistema_visto: 40 });
+    expect(texto()).toContain('+ Colocar caja aquí');
+  });
+
+  it('colocar con «Solo asignar» no mueve stock; sin stock en Por ubicar queda forzado', async () => {
+    await montar({ rol: 'almacenero', ancho: 390 });
+    await escanear('GEMELO:U:102');
+    await pulsar('+ Colocar caja aquí');
+    await escanear('777');
+    expect(texto()).toContain('En Por ubicar: 6 unidades');
+    await pulsar(contenedor.querySelector('input[type="checkbox"]'));
+    await pulsar('Colocar en HUECO · A-0-3');
+    expect(llamadas('gemelo_colocar')[0].args).toEqual({ p_producto_id: 12, p_ubicacion_destino: 102, p_cantidad_base: 0 });
+
+    db.porUbicar = 0;
+    await pulsar('+ Colocar caja aquí');
+    await escanear('777');
+    expect(texto()).toContain('Este producto no está en Por ubicar. Solo se asignará la ubicación.');
+    expect(contenedor.querySelector('input[type="checkbox"]').disabled).toBe(true);
+    expect(contenedor.querySelector('input[type="checkbox"]').checked).toBe(true);
+  });
+
+  it('mover: escanea el destino y confirma', async () => {
+    await montar({ rol: 'almacenero', ancho: 390 });
+    await escanear('GEMELO:U:100');
+    await pulsar('Mover');
+    await escanear('GEMELO:U:102');
+    expect(texto()).toContain('¿Mover RESMA CARTA (40 unidades) a HUECO · A-0-3?');
+    await pulsar('Mover');
+    expect(llamadas('gemelo_mover')[0].args).toEqual({ p_producto_id: 7, p_origen: 100, p_destino: 102, p_saldo_esperado: 40 });
+  });
+
+  it('el gerente solo lee', async () => {
+    await montar({ rol: 'gerente', ancho: 390 });
+    await escanear('GEMELO:U:100');
+    expect(boton('Contar')).toBeUndefined();
+    expect(boton('Mover')).toBeUndefined();
+    expect(boton('+ Colocar caja aquí')).toBeUndefined();
+  });
+});

@@ -1,11 +1,11 @@
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, QrCode } from "lucide-react";
 import Ranura from "./Ranura";
 import { Boton } from "./ui";
 import { nombreNivel, ranurasDe, resumenMueble } from "../lib/gemelo";
 
 export default function MuebleVista({
   zona, mueble, origenZoom, editando, ocupado, compacto, seleccion, moviendo, filtro,
-  onVolver, onRanura, onCaja, onEstructura, onEliminar,
+  onVolver, onRanura, onCaja, onEstructura, onEliminar, onEtiquetas,
 }) {
   const resumen = resumenMueble(mueble);
   const ranuras = ranurasDe(mueble);
@@ -22,6 +22,7 @@ export default function MuebleVista({
             {zona.codigo} · {resumen.filas} filas × {resumen.columnas} columnas · {resumen.ocupacion}% ocupado
           </div>
         </div>
+        <Boton onClick={() => onEtiquetas(mueble)}><QrCode size={15} aria-hidden="true" />Etiquetas QR</Boton>
         {editando && (
           <div className="gemelo-aparecer flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white py-1 pl-3 pr-1 text-[13px] font-semibold">

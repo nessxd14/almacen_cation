@@ -1,22 +1,47 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Box, LayoutGrid, Loader, Maximize2, Minimize2, Move, ScanLine, Search } from "lucide-react";
+import { ArrowLeft, Box, LayoutGrid, Loader, Maximize2, Minimize2, Move, PackageSearch, PanelRightOpen, ScanLine, Search, Smartphone, X } from "lucide-react";
 import EscanerCodigo from "./EscanerCodigo";
 import BarraAlmacenes from "./gemelo/BarraAlmacenes";
 import PlanoAlmacen from "./gemelo/PlanoAlmacen";
 import MuebleVista from "./gemelo/MuebleVista";
 import FichaProducto from "./gemelo/FichaProducto";
 import DialogoColocar from "./gemelo/DialogoColocar";
+import EtiquetasRanura from "./gemelo/EtiquetasRanura";
+import GemeloCelular from "./gemelo/GemeloCelular";
+import { BannerPedido, LineasPedido, ModalPedidos } from "./gemelo/Pedido";
+import { useModoGemelo } from "./gemelo/useModoGemelo";
 import { PanelCaja, PanelRanura, ResumenMueble, ResumenZona } from "./gemelo/PanelDetalle";
 import { Aviso, Boton, Confirmar, Rotulo } from "./gemelo/ui";
 import { usePantallaCompleta } from "./gemelo/usePantallaCompleta";
 import { useUsuarioActual } from "./lib/useAuth";
 import {
-  abreviaturaUnidad, buscarRanura, cantidad, completo, conUnidad, plural, resumenMueble, rpc,
+  abreviaturaUnidad, atrasadasDe, buscarRanura, cantidad, completo, conUnidad, leerCodigo, marcasPedido, nombreDocumento,
+  plural, resumenMueble, rpc,
 } from "./lib/gemelo";
 import "./gemelo.css";
 
-// Sin intervalos: se lee al abrir, al elegir almacén, después de cada acción y al volver a la ventana.
+// «Ver en el gemelo» desde un pedido o una venta directa llega como ?ver=pedido-12.
+function documentoPedido() {
+  const m = /^(pedido|vtd)-(\d+)$/.exec(new URLSearchParams(window.location.search).get("ver") || "");
+  return m ? { tipo: m[1], id: Number(m[2]) } : null;
+}
+
+function olvidarDocumentoPedido() {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has("ver")) return;
+  url.searchParams.delete("ver");
+  window.history.replaceState(window.history.state, "", url);
+}
+
 export default function GemeloDigitalApp() {
+  const modo = useModoGemelo();
+  const [celular, setCelular] = useState(false);
+  if (modo === "celular" || celular) return <GemeloCelular onSalir={modo === "celular" ? null : () => setCelular(false)} />;
+  return <Gemelo tablet={modo === "tablet"} onCelular={() => setCelular(true)} />;
+}
+
+// Sin intervalos: se lee al abrir, al elegir almacén, después de cada acción y al volver a la ventana.
+function Gemelo({ tablet, onCelular }) {
   const usuario = useUsuarioActual();
   const esAdmin = usuario?.rol === "admin";
   const esGerente = usuario?.rol === "gerente";
@@ -37,7 +62,13 @@ export default function GemeloDigitalApp() {
   const [confirmacion, setConfirmacion] = useState(null);
   const [editando, setEditando] = useState(false);
   const [compacto, setCompacto] = useState(false);
-  const [soloDesfases, setSoloDesfases] = useState(false);
+  const [capa, setCapa] = useState(null); // "desfases" | "antiguedad"
+  const [avance, setAvance] = useState(null);
+  const [documento, setDocumento] = useState(documentoPedido);
+  const [pedidoLeido, setPedidoLeido] = useState(null);
+  const [buscandoPedido, setBuscandoPedido] = useState(false);
+  const [etiquetas, setEtiquetas] = useState(null); // { muebleId, ubicacionId|null }
+  const [cajon, setCajon] = useState(() => documentoPedido() !== null); // tablet: panel lateral
   const [texto, setTexto] = useState("");
   const [busqueda, setBusqueda] = useState({ texto: "", filas: [] });
   const [desplegado, setDesplegado] = useState(false);
@@ -45,8 +76,7 @@ export default function GemeloDigitalApp() {
   const [ocupado, setOcupado] = useState(false);
   const [aviso, setAviso] = useState(null);
   const enCurso = useRef(false);
-  const panel = useRef(null);
-  const pantalla = usePantallaCompleta(escaneando);
+  const pantalla = usePantallaCompleta(escaneando || etiquetas !== null);
   const rotuloPantalla = pantalla.activa ? "Mostrar de nuevo el menú lateral de Almacén" : "Ocultar el menú lateral de Almacén";
 
   const avisar = useCallback((mensaje, tipo = "ok") => setAviso({ texto: mensaje, tipo }), []);
@@ -73,6 +103,23 @@ export default function GemeloDigitalApp() {
   }, [zonaId, version]);
 
   useEffect(() => {
+    let vigente = true;
+    rpc("gemelo_avance")
+      .then((d) => { if (vigente && d?.porcentaje != null) setAvance(d); })
+      .catch(() => {}); // Sin el avance queda el contador de Por ubicar.
+    return () => { vigente = false; };
+  }, [version]);
+
+  useEffect(() => {
+    if (!documento) return undefined;
+    let vigente = true;
+    rpc("gemelo_ubicar_pedido", { p_tipo: documento.tipo, p_id: documento.id })
+      .then((d) => { if (vigente) setPedidoLeido(d); })
+      .catch((e) => { if (vigente) { setDocumento(null); avisar(e.message, "error"); } });
+    return () => { vigente = false; };
+  }, [documento, version, avisar]);
+
+  useEffect(() => {
     window.addEventListener("focus", recargar);
     return () => window.removeEventListener("focus", recargar);
   }, [recargar]);
@@ -89,28 +136,43 @@ export default function GemeloDigitalApp() {
     return () => { vigente = false; clearTimeout(t); };
   }, [texto, version, avisar]);
 
-  // En el celular el detalle queda debajo del plano: llevarlo a la vista.
-  useEffect(() => {
-    if (seleccion && window.matchMedia?.("(max-width: 760px)").matches) panel.current?.scrollIntoView?.({ block: "nearest" });
-  }, [seleccion]);
-
   const zonaLista = zona && zona.id === zonaId ? zona : null;
   const mueble = zonaLista?.muebles.find((m) => m.id === vista) || null;
   const hallado = seleccion ? buscarRanura(zonaLista, seleccion.ubicacionId) : null;
   const caja = hallado?.ranura.cajas.find((c) => c.producto_id === seleccion.productoId) || null;
   const resultados = busqueda.texto === texto.trim() && texto.trim() ? busqueda.filas : null;
+  const pedido = documento && pedidoLeido?.tipo === documento.tipo && pedidoLeido.id === documento.id ? pedidoLeido : null;
   const filtro = useMemo(
-    () => ({ texto, soloDesfases, ids: new Set(busqueda.texto === texto.trim() ? busqueda.filas.map((f) => f.producto_id) : []) }),
-    [texto, soloDesfases, busqueda],
+    () => ({
+      texto, soloDesfases: capa === "desfases", antiguedad: capa === "antiguedad",
+      pedido: pedido ? marcasPedido(pedido.lineas) : null,
+      ids: new Set(busqueda.texto === texto.trim() ? busqueda.filas.map((f) => f.producto_id) : []),
+    }),
+    [texto, capa, pedido, busqueda],
   );
+  const enPedido = useMemo(() => {
+    const porZona = new Map();
+    for (const l of pedido?.lineas || []) if (l.zona_id != null) porZona.set(l.zona_id, (porZona.get(l.zona_id) || 0) + 1);
+    return porZona;
+  }, [pedido]);
   const desfases = (resumen?.almacenes || []).reduce((s, a) => s + a.pendientes, 0);
   const totalCajas = (resumen?.almacenes || []).reduce((s, a) => s + a.cajas, 0);
 
   /* ── navegación ─────────────────────────────────────────────────────── */
-  function elegirZona(id) {
-    setZonaElegida(id);
+  function seleccionar(nueva) {
+    setSeleccion(nueva);
+    if (nueva) setCajon(true);
+  }
+
+  function verPlano() {
     setVista(null);
     setSeleccion(null);
+    setCajon(false);
+  }
+
+  function elegirZona(id) {
+    setZonaElegida(id);
+    verPlano();
   }
 
   function abrirMueble(id, tarjeta) {
@@ -121,13 +183,29 @@ export default function GemeloDigitalApp() {
     }
     setVista(id);
     setSeleccion(null);
+    setCajon(false);
   }
 
   function irA({ zonaId: destino, muebleId, ubicacionId, productoId }) {
     setZonaElegida(destino);
     setVista(muebleId);
-    setSeleccion({ ubicacionId, productoId });
+    seleccionar({ ubicacionId, productoId });
     setDesplegado(false);
+  }
+
+  const irALinea = (l) => irA({ zonaId: l.zona_id, muebleId: l.mueble_id, ubicacionId: l.ubicacion_id, productoId: l.producto_id });
+
+  function elegirPedido(d) {
+    setBuscandoPedido(false);
+    setDocumento({ tipo: d.tipo, id: d.id });
+    setCajon(true);
+  }
+
+  function cerrarPedido() {
+    olvidarDocumentoPedido();
+    setDocumento(null);
+    setPedidoLeido(null);
+    setCajon(false);
   }
 
   function elegirResultado(r) {
@@ -138,16 +216,23 @@ export default function GemeloDigitalApp() {
 
   const escanear = useCallback(async (codigo) => {
     setEscaneando(false);
-    const valor = String(codigo || "").trim();
-    if (!valor) return;
-    // La etiqueta impresa de producto trae el enlace a su ficha.
-    const enlace = /\/productos\/(\d+)\/ficha/.exec(valor);
-    if (enlace) { setFicha({ productoId: Number(enlace[1]), ubicacionId: null }); return; }
+    if (!String(codigo || "").trim()) return;
     try {
-      const filas = await rpc("resolver_identificador", { p_codigo: valor });
-      if (!filas?.length) { avisar("Código no reconocido", "error"); return; }
-      setTexto(valor);
-      setDesplegado(true);
+      const leido = await leerCodigo(codigo);
+      if (leido.tipo === "ranura") {
+        const r = await rpc("gemelo_ranura_ver", { p_ubicacion_id: leido.id });
+        setZonaElegida(r.zona_id);
+        setVista(r.mueble_id);
+        setSeleccion({ ubicacionId: r.ubicacion_id, productoId: null });
+        setCajon(true);
+      } else if (leido.tipo === "desconocido") {
+        avisar("Código no reconocido", "error");
+      } else if (leido.enlace) {
+        setFicha({ productoId: leido.id, ubicacionId: null });
+      } else {
+        setTexto(leido.valor);
+        setDesplegado(true);
+      }
     } catch (e) {
       avisar(e.message, "error");
     }
@@ -164,7 +249,7 @@ export default function GemeloDigitalApp() {
       return { ok: true, data };
     } catch (e) {
       avisar(e.message, "error");
-      return { ok: false };
+      return { ok: false, cambio: e.cambio };
     } finally {
       enCurso.current = false;
       setOcupado(false);
@@ -174,39 +259,39 @@ export default function GemeloDigitalApp() {
 
   async function tocarRanura(ranura) {
     const etiqueta = completo(zonaLista.codigo, ranura.codigo);
+    if (!moviendo && !colocando) { seleccionar({ ubicacionId: ranura.ubicacion_id, productoId: null }); return; }
+    if (moviendo && ranura.ubicacion_id === moviendo.origen) { setMoviendo(null); return; }
+    if (ranura.bloqueo_motivo) { avisar(`Ranura bloqueada: ${ranura.bloqueo_motivo}`, "error"); return; }
     if (colocando) {
-      setDialogoColocar({ destino: { ubicacionId: ranura.ubicacion_id, etiqueta }, inicial: colocando });
-      setColocando(null);
+      const destino = { ubicacionId: ranura.ubicacion_id, etiqueta };
+      if (await colocarEn(destino, colocando, Number(colocando.cantidad_base), colocando.origenId)) setColocando(null);
       return;
     }
-    if (!moviendo) { setSeleccion({ ubicacionId: ranura.ubicacion_id, productoId: null }); return; }
-    if (ranura.ubicacion_id === moviendo.origen) { setMoviendo(null); return; }
-    const { ok } = await ejecutar("gemelo_mover",
-      { p_producto_id: moviendo.productoId, p_origen: moviendo.origen, p_destino: ranura.ubicacion_id },
+    const { ok, cambio } = await ejecutar("gemelo_mover",
+      { p_producto_id: moviendo.productoId, p_origen: moviendo.origen, p_destino: ranura.ubicacion_id, p_saldo_esperado: moviendo.saldo },
       `Caja movida: ${moviendo.nombre} → ${etiqueta}`);
-    if (ok) {
-      setSeleccion({ ubicacionId: ranura.ubicacion_id, productoId: moviendo.productoId });
-      setMoviendo(null);
-    }
+    if (ok) seleccionar({ ubicacionId: ranura.ubicacion_id, productoId: moviendo.productoId });
+    if (ok || cambio) setMoviendo(null);
   }
 
   const tocarCaja = (ranura, elegida) => {
     if (colocando) { tocarRanura(ranura); return; }
-    setSeleccion({ ubicacionId: ranura.ubicacion_id, productoId: elegida.producto_id });
+    seleccionar({ ubicacionId: ranura.ubicacion_id, productoId: elegida.producto_id });
   };
 
-  async function colocar(producto, cantidadBase, origenId) {
-    const { destino } = dialogoColocar;
+  async function colocarEn(destino, producto, cantidadBase, origenId) {
     const { ok } = await ejecutar("gemelo_colocar",
       {
         p_producto_id: producto.producto_id, p_ubicacion_destino: destino.ubicacionId, p_cantidad_base: cantidadBase,
         ...(origenId != null && cantidadBase > 0 ? { p_origen: origenId } : {}),
       },
       `Ubicación asignada: ${producto.nombre} → ${destino.etiqueta}`);
-    if (ok) {
-      setDialogoColocar(null);
-      setSeleccion({ ubicacionId: destino.ubicacionId, productoId: producto.producto_id });
-    }
+    if (ok) seleccionar({ ubicacionId: destino.ubicacionId, productoId: producto.producto_id });
+    return ok;
+  }
+
+  async function colocar(producto, cantidadBase, origenId) {
+    if (await colocarEn(dialogoColocar.destino, producto, cantidadBase, origenId)) setDialogoColocar(null);
   }
 
   function contar(contado, sistema) {
@@ -224,14 +309,16 @@ export default function GemeloDigitalApp() {
   }
 
   function quitar() {
-    const args = { p_producto_id: caja.producto_id, p_ubicacion_id: hallado.ranura.ubicacion_id };
+    const args = {
+      p_producto_id: caja.producto_id, p_ubicacion_id: hallado.ranura.ubicacion_id, p_saldo_esperado: Number(caja.cantidad_base),
+    };
     setConfirmacion({
       titulo: "Quitar de la ranura",
       texto: `Se mueven ${conUnidad(caja.cantidad_base, caja.unidad_base)} a Por ubicar y se quita esta ubicación del producto.`,
       accion: "Quitar",
       onConfirmar: async () => {
         const { ok } = await ejecutar("gemelo_quitar", args, "Caja quitada de la ranura");
-        if (ok) setSeleccion({ ubicacionId: args.p_ubicacion_id, productoId: null });
+        if (ok) seleccionar({ ubicacionId: args.p_ubicacion_id, productoId: null });
       },
     });
   }
@@ -240,6 +327,14 @@ export default function GemeloDigitalApp() {
     const { ok, data } = await ejecutar("gemelo_mueble_crear",
       { p_zona_id: zonaId, p_nombre: null, p_niveles: 5, p_ranuras: 4 }, "Mueble creado");
     if (ok) { setVista(data); setSeleccion(null); setEditando(true); }
+  }
+
+  function bloquear(ranura, motivo) {
+    ejecutar("gemelo_ranura_bloquear", { p_ubicacion_id: ranura.ubicacion_id, p_motivo: motivo }, `Ranura ${ranura.codigo} bloqueada · ${motivo}`);
+  }
+
+  function desbloquear(ranura) {
+    ejecutar("gemelo_ranura_desbloquear", { p_ubicacion_id: ranura.ubicacion_id }, `Ranura ${ranura.codigo} desbloqueada`);
   }
 
   function eliminarMueble(m) {
@@ -292,9 +387,46 @@ export default function GemeloDigitalApp() {
   }
 
   const enMovimiento = moviendo || colocando;
+  const porUbicar = avance?.cajas_por_ubicar ?? resumen.por_ubicar.cajas;
+  const rotuloCajon = pedido ? `Ver ${nombreDocumento(pedido)}` : mueble ? "Resumen del mueble" : `Resumen de ${zonaLista?.codigo ?? "almacén"}`;
+
+  const detalle = (
+    <>
+      {pedido && <LineasPedido pedido={pedido} onIr={irALinea} />}
+      {caja ? (
+        <PanelCaja key={`${seleccion.ubicacionId}:${caja.producto_id}`} zona={zonaLista} mueble={hallado.mueble} ranura={hallado.ranura}
+          caja={caja} sucursalId={resumen.sucursal_id} version={version} puedeOperar={puedeOperar} ocupado={ocupado}
+          onCerrar={() => { setSeleccion(null); setCajon(false); }} onIr={irA}
+          onFicha={() => setFicha({ productoId: caja.producto_id, ubicacionId: hallado.ranura.ubicacion_id })}
+          onTamano={(tamano) => ejecutar("producto_tamano_caja", { p_producto_id: caja.producto_id, p_tamano: tamano })}
+          onPrincipal={() => ejecutar("gemelo_marcar_principal",
+            { p_producto_id: caja.producto_id, p_ubicacion_id: hallado.ranura.ubicacion_id }, "Ubicación principal actualizada")}
+          onContar={contar} onQuitar={quitar}
+          onMover={() => {
+            setColocando(null);
+            setCajon(false);
+            setMoviendo({
+              productoId: caja.producto_id, nombre: caja.nombre, origen: hallado.ranura.ubicacion_id,
+              saldo: Number(caja.cantidad_base), etiqueta: completo(zonaLista.codigo, hallado.ranura.codigo),
+            });
+          }} />
+      ) : hallado ? (
+        <PanelRanura ranura={hallado.ranura} version={version} puedeOperar={puedeOperar} esAdmin={esAdmin} ocupado={ocupado}
+          onCaja={tocarCaja} onCerrar={() => { setSeleccion(null); setCajon(false); }}
+          onBloquear={bloquear} onDesbloquear={desbloquear}
+          onEtiqueta={(r) => setEtiquetas({ muebleId: hallado.mueble.id, ubicacionId: r.ubicacion_id })}
+          onAgregar={(r) => setDialogoColocar({ destino: { ubicacionId: r.ubicacion_id, etiqueta: completo(zonaLista.codigo, r.codigo) } })} />
+      ) : !zonaLista ? null : mueble ? (
+        <ResumenMueble mueble={mueble} />
+      ) : (
+        <ResumenZona zona={zonaLista} version={version} onAbrir={abrirMueble}
+          onContarHoy={(c) => irA({ zonaId: c.zona_id, muebleId: c.mueble_id, ubicacionId: c.ubicacion_id, productoId: c.producto_id })} />
+      )}
+    </>
+  );
 
   return (
-    <div className="gemelo flex flex-col gap-4">
+    <div className={`gemelo flex flex-col gap-4 ${tablet ? "is-tablet pb-20" : ""}`}>
       <header className="gemelo-panel relative z-20 flex flex-wrap items-center gap-3 p-3">
         {pantalla.activa && (
           <button type="button" onClick={pantalla.volver}
@@ -335,10 +467,15 @@ export default function GemeloDigitalApp() {
           )}
         </div>
         <div className="flex flex-wrap gap-2">
-          <Boton tono={soloDesfases ? "activo" : "neutro"} aria-pressed={soloDesfases} onClick={() => setSoloDesfases((v) => !v)}>
+          <Boton tono={capa === "desfases" ? "activo" : "neutro"} aria-pressed={capa === "desfases"}
+            onClick={() => setCapa((v) => (v === "desfases" ? null : "desfases"))}>
             <span className="h-2 w-2 rounded-full bg-orange-500" />Desfases ({desfases})
           </Boton>
+          <Boton tono={capa === "antiguedad" ? "activo" : "neutro"} aria-pressed={capa === "antiguedad"}
+            onClick={() => setCapa((v) => (v === "antiguedad" ? null : "antiguedad"))}>Antigüedad del conteo</Boton>
           <Boton tono={compacto ? "activo" : "neutro"} aria-pressed={compacto} onClick={() => setCompacto((v) => !v)}>Vista compacta</Boton>
+          <Boton onClick={() => setBuscandoPedido(true)}><PackageSearch size={16} aria-hidden="true" />Ubicar pedido</Boton>
+          <Boton onClick={onCelular}><Smartphone size={16} aria-hidden="true" />Modo celular</Boton>
           {esAdmin && <Boton tono={editando ? "activo" : "neutro"} aria-pressed={editando} onClick={() => setEditando((v) => !v)}>Modo edición</Boton>}
           {pantalla.disponible && (
             <Boton title={rotuloPantalla} aria-label={rotuloPantalla} onClick={pantalla.alternar}>
@@ -349,47 +486,69 @@ export default function GemeloDigitalApp() {
         </div>
       </header>
 
-      <BarraAlmacenes almacenes={resumen.almacenes} zonaId={zonaId} porUbicar={resumen.por_ubicar.cajas} esAdmin={esAdmin}
-        ocupado={ocupado} onElegir={elegirZona} onCrear={crearAlmacen} onPorUbicar={() => setDialogoColocar({ destino: null })} />
+      <BarraAlmacenes almacenes={resumen.almacenes} zonaId={zonaId} porUbicar={porUbicar} avance={avance} enPedido={enPedido}
+        esAdmin={esAdmin} ocupado={ocupado} onElegir={elegirZona} onCrear={crearAlmacen}
+        onPorUbicar={() => setDialogoColocar({ destino: null })} />
+
+      {pedido && <BannerPedido pedido={pedido} onCerrar={cerrarPedido} />}
+      {capa === "antiguedad" && (
+        <div className="gemelo-panel gemelo-aparecer flex flex-wrap items-center gap-x-4 gap-y-1 px-3.5 py-2 text-xs text-slate-600">
+          <span className="font-semibold">Último conteo:</span>
+          <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-3 rounded-sm bg-green-600" />hasta 7 días</span>
+          <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-3 rounded-sm bg-amber-500" />8 a 30 días</span>
+          <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-3 rounded-sm bg-red-600" />más de 30 días o nunca</span>
+          {zonaLista && (
+            <span className="ml-auto font-semibold text-red-700">
+              {plural(atrasadasDe(zonaLista), "caja atrasada", "cajas atrasadas")} en {zonaLista.codigo}
+            </span>
+          )}
+        </div>
+      )}
 
       {errorCarga && <div role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{errorCarga}</div>}
 
-      <div className="flex flex-wrap items-start gap-4">
-        <aside className="gemelo-panel min-w-0 flex-1 basis-52 p-3 xl:max-w-64" aria-label="Muebles">
-          <button type="button" onClick={() => { setVista(null); setSeleccion(null); }} aria-current={!mueble ? "page" : undefined}
-            className={`mb-2 flex w-full items-center gap-3 rounded-xl border p-2 text-left ${!mueble ? "border-blue-200 bg-white" : "border-transparent hover:bg-white"}`}>
+      <div className={tablet ? "flex flex-col gap-4" : "flex flex-wrap items-start gap-4"}>
+        <aside className={`gemelo-panel min-w-0 p-3 ${tablet ? "gemelo-tira" : "flex-1 basis-52 xl:max-w-64"}`} aria-label="Muebles">
+          <button type="button" onClick={verPlano} aria-current={!mueble ? "page" : undefined}
+            className={`flex items-center gap-3 rounded-xl border p-2 text-left ${tablet ? "flex-none" : "mb-2 w-full"} ${!mueble ? "border-blue-200 bg-white" : "border-transparent hover:bg-white"}`}>
             <span className={`flex h-11 w-11 flex-none items-center justify-center rounded-xl ${!mueble ? "bg-slate-800 text-white" : "bg-slate-100 text-slate-600"}`}><LayoutGrid size={20} aria-hidden="true" /></span>
             <span className="flex flex-col"><span className="text-[13px] font-semibold">Vista general</span><span className="text-[11px] text-slate-500">Todos los muebles</span></span>
           </button>
-          <Rotulo className="mx-1 mb-2">Muebles · {zonaLista?.codigo}</Rotulo>
-          <div className="flex max-h-72 flex-col gap-1.5 overflow-auto xl:max-h-none">
+          {!tablet && <Rotulo className="mx-1 mb-2">Muebles · {zonaLista?.codigo}</Rotulo>}
+          <div className={tablet ? "flex flex-none gap-1.5" : "flex max-h-72 flex-col gap-1.5 overflow-auto xl:max-h-none"}>
             {(zonaLista?.muebles || []).map((m) => {
               const r = resumenMueble(m);
               const activo = m.id === mueble?.id;
               return (
                 <button key={m.id} type="button" onClick={() => abrirMueble(m.id)} aria-current={activo ? "page" : undefined}
-                  className={`flex w-full items-center gap-3 rounded-xl border p-2 text-left ${activo ? "border-blue-200 bg-white" : "border-transparent hover:bg-white"}`}>
+                  className={`flex items-center gap-3 rounded-xl border p-2 text-left ${tablet ? "w-52 flex-none" : "w-full"} ${activo ? "border-blue-200 bg-white" : "border-transparent hover:bg-white"}`}>
                   <span className={`gemelo-numero flex h-11 w-11 flex-none items-center justify-center rounded-xl text-[22px] ${activo ? "bg-slate-800 text-white" : "bg-slate-100 text-slate-700"}`}>{m.letra}</span>
                   <span className="flex min-w-0 flex-1 flex-col gap-1">
                     <span className="truncate text-[13px] font-semibold">{m.nombre || `Mueble ${m.letra}`}</span>
-                    <span className="text-[11px] text-slate-500">{r.filas} × {r.columnas} · {plural(r.cajas, "caja", "cajas")}</span>
+                    <span className="text-[11px] text-slate-500">
+                      {tablet ? `${r.ocupacion}% ocupado` : `${r.filas} × ${r.columnas} · ${plural(r.cajas, "caja", "cajas")}`}
+                    </span>
                     <span className="h-1 overflow-hidden rounded bg-slate-200"><span className="block h-full rounded bg-blue-600" style={{ width: `${r.ocupacion}%` }} /></span>
                   </span>
                 </button>
               );
             })}
           </div>
-          {esAdmin && <Boton className="mt-3 w-full" disabled={ocupado || !zonaLista} onClick={agregarMueble}>+ Agregar mueble</Boton>}
+          {esAdmin && (
+            <Boton className={tablet ? "flex-none self-center" : "mt-3 w-full"} disabled={ocupado || !zonaLista} onClick={agregarMueble}>
+              {tablet ? "+ Mueble" : "+ Agregar mueble"}
+            </Boton>
+          )}
         </aside>
 
-        <div className="min-w-0 flex-[999] basis-[480px]">
+        <div className={tablet ? "min-w-0" : "min-w-0 flex-[999] basis-[480px]"}>
           {enMovimiento && (
             <div role="status" className="gemelo-aparecer mb-3 flex flex-wrap items-center gap-3 rounded-xl bg-blue-700 px-3.5 py-2.5 text-white">
               <Move size={19} aria-hidden="true" />
               <span className="flex-1 text-sm">
                 {moviendo
                   ? <>Moviendo <b>{moviendo.nombre}</b> desde {moviendo.etiqueta} — toca la ranura destino (puedes cambiar de mueble).</>
-                  : <>Colocando <b>{colocando.nombre}</b> — toca la ranura destino.</>}
+                  : <>Moviendo <b>{colocando.nombre}</b> desde {colocando.origenNombre} — toca la ranura destino.</>}
               </span>
               <Boton onClick={() => { setMoviendo(null); setColocando(null); }}>Cancelar</Boton>
             </div>
@@ -399,45 +558,48 @@ export default function GemeloDigitalApp() {
           ) : mueble ? (
             <MuebleVista key={mueble.id} zona={zonaLista} mueble={mueble} origenZoom={origenZoom} editando={editando && esAdmin}
               ocupado={ocupado} compacto={compacto} seleccion={seleccion} moviendo={enMovimiento} filtro={filtro}
-              onVolver={() => { setVista(null); setSeleccion(null); }} onRanura={tocarRanura} onCaja={tocarCaja}
-              onEstructura={(nombre, args) => ejecutar(nombre, args)} onEliminar={eliminarMueble} />
+              onVolver={verPlano} onRanura={tocarRanura} onCaja={tocarCaja}
+              onEstructura={(nombre, args) => ejecutar(nombre, args)} onEliminar={eliminarMueble}
+              onEtiquetas={(m) => setEtiquetas({ muebleId: m.id, ubicacionId: null })} />
           ) : (
             <PlanoAlmacen key={zonaLista.id} zona={zonaLista} esAdmin={esAdmin} esGerente={esGerente} ocupado={ocupado}
               filtro={filtro} onAbrir={abrirMueble} onBorrado={borrado} />
           )}
         </div>
 
-        <aside ref={panel} className="gemelo-panel min-w-0 flex-1 basis-80 p-4 xl:max-w-96" aria-label="Detalle">
-          {caja ? (
-            <PanelCaja key={`${seleccion.ubicacionId}:${caja.producto_id}`} zona={zonaLista} mueble={hallado.mueble} ranura={hallado.ranura}
-              caja={caja} sucursalId={resumen.sucursal_id} version={version} puedeOperar={puedeOperar} ocupado={ocupado}
-              onCerrar={() => setSeleccion(null)} onIr={irA}
-              onFicha={() => setFicha({ productoId: caja.producto_id, ubicacionId: hallado.ranura.ubicacion_id })}
-              onTamano={(tamano) => ejecutar("producto_tamano_caja", { p_producto_id: caja.producto_id, p_tamano: tamano })}
-              onContar={contar} onQuitar={quitar}
-              onMover={() => setMoviendo({
-                productoId: caja.producto_id, nombre: caja.nombre, origen: hallado.ranura.ubicacion_id,
-                etiqueta: completo(zonaLista.codigo, hallado.ranura.codigo),
-              })} />
-          ) : hallado ? (
-            <PanelRanura ranura={hallado.ranura} puedeOperar={puedeOperar} onCaja={tocarCaja} onCerrar={() => setSeleccion(null)}
-              onAgregar={(r) => setDialogoColocar({ destino: { ubicacionId: r.ubicacion_id, etiqueta: completo(zonaLista.codigo, r.codigo) } })} />
-          ) : !zonaLista ? null : mueble ? (
-            <ResumenMueble mueble={mueble} />
-          ) : (
-            <ResumenZona zona={zonaLista} onAbrir={abrirMueble} />
-          )}
-        </aside>
+        {!tablet && (
+          <aside className="gemelo-panel min-w-0 flex-1 basis-80 p-4 xl:max-w-96" aria-label="Detalle">{detalle}</aside>
+        )}
       </div>
 
+      {tablet && cajon && (
+        <aside className="gemelo-cajon" aria-label="Detalle">
+          <div className="sticky top-0 z-10 -mx-4 -mt-4 mb-4 flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-2">
+            <Rotulo>Panel</Rotulo>
+            <Boton onClick={() => setCajon(false)}><X size={15} aria-hidden="true" />Cerrar panel</Boton>
+          </div>
+          {detalle}
+        </aside>
+      )}
+      {tablet && !cajon && (
+        <Boton tono="primario" className="gemelo-flotante" onClick={() => setCajon(true)}>
+          <PanelRightOpen size={18} aria-hidden="true" />{rotuloCajon}
+        </Boton>
+      )}
+
       {dialogoColocar && (
-        <DialogoColocar destino={dialogoColocar.destino} inicial={dialogoColocar.inicial} puedeOperar={puedeOperar} ocupado={ocupado}
-          onCerrar={() => setDialogoColocar(null)} onColocar={colocar}
-          onElegirRanura={(producto) => { setDialogoColocar(null); setMoviendo(null); setColocando(producto); }} />
+        <DialogoColocar destino={dialogoColocar.destino} avance={avance} porUbicar={porUbicar} puedeOperar={puedeOperar}
+          ocupado={ocupado} onCerrar={() => setDialogoColocar(null)} onColocar={colocar}
+          onElegirRanura={(producto) => { setDialogoColocar(null); setMoviendo(null); setColocando(producto); setCajon(false); }} />
       )}
       {ficha && (
         <FichaProducto productoId={ficha.productoId} ubicacionId={ficha.ubicacionId} puedeOperar={puedeOperar}
           onCerrar={() => setFicha(null)} onIr={irA} onCambio={recargar} />
+      )}
+      {buscandoPedido && <ModalPedidos onElegir={elegirPedido} onCerrar={() => setBuscandoPedido(false)} />}
+      {etiquetas && zonaLista?.muebles.some((m) => m.id === etiquetas.muebleId) && (
+        <EtiquetasRanura zona={zonaLista} mueble={zonaLista.muebles.find((m) => m.id === etiquetas.muebleId)}
+          ubicacionId={etiquetas.ubicacionId} onCerrar={() => setEtiquetas(null)} />
       )}
       {confirmacion && <Confirmar {...confirmacion} onCerrar={() => setConfirmacion(null)} />}
       {escaneando && <EscanerCodigo onDetect={escanear} onClose={() => setEscaneando(false)} />}

@@ -4,13 +4,86 @@ export const ROLES_GEMELO = ["admin", "gerente", "almacenero"];
 export const TAMANOS = { chica: { ancho: 62, alto: 26 }, mediana: { ancho: 80, alto: 34 }, grande: { ancho: 96, alto: 44 } };
 export const tamanoDe = (caja) => (TAMANOS[caja?.tamano_caja] ? caja.tamano_caja : "mediana");
 
+// Antigüedad del conteo: días calendario. Hasta 7 verde, 8 a 30 ámbar, más o nunca rojo.
+export const DIAS_CONTEO_RECIENTE = 7;
+export const DIAS_CONTEO_ATRASADO = 30;
+export const MENSAJE_CAMBIO = "Esta caja cambió recién (otra persona la movió o contó). Actualizamos la vista.";
+export const MOTIVOS_BLOQUEO = ["Rota", "Reservada", "En limpieza"];
+export const PREFIJO_QR_RANURA = "GEMELO:U:";
+export const qrRanura = (ubicacionId) => `${PREFIJO_QR_RANURA}${ubicacionId}`;
+
+export function diasDesde(iso, ahora = new Date()) {
+  if (!iso) return null;
+  const dia = (f) => Date.UTC(f.getFullYear(), f.getMonth(), f.getDate());
+  return Math.max(0, Math.round((dia(ahora) - dia(new Date(iso))) / 86400000));
+}
+
+export function nivelAntiguedad(iso, ahora) {
+  const dias = diasDesde(iso, ahora);
+  if (dias === null || dias > DIAS_CONTEO_ATRASADO) return "vieja";
+  return dias > DIAS_CONTEO_RECIENTE ? "media" : "reciente";
+}
+
+export function textoAntiguedad(iso, ahora) {
+  const dias = diasDesde(iso, ahora);
+  if (dias === null) return "Nunca contada";
+  if (dias === 0) return "Contada hoy";
+  return `Contada hace ${dias} ${dias === 1 ? "día" : "días"}`;
+}
+
+export const COLOR_ANTIGUEDAD = { reciente: "text-emerald-700", media: "text-amber-700", vieja: "text-red-700" };
+
+// La peor antigüedad entre las cajas de una ranura (null si está vacía).
+export function peorAntiguedad(cajas, ahora) {
+  const niveles = cajas.map((c) => nivelAntiguedad(c.ultimo_conteo_en, ahora));
+  return ["vieja", "media", "reciente"].find((n) => niveles.includes(n)) || null;
+}
+
+export const atrasadasDe = (zona, ahora) => (zona?.muebles || [])
+  .flatMap(ranurasDe).flatMap((r) => r.cajas).filter((c) => nivelAntiguedad(c.ultimo_conteo_en, ahora) === "vieja").length;
+
+/* ── pedido en el gemelo ────────────────────────────────────────────────── */
+export const nombreDocumento = (d) => `${d.tipo === "vtd" ? "Venta" : "Pedido"} ${d.numero}`;
+
+export function resumenPedido(lineas) {
+  const distintos = (campo) => new Set(lineas.map((l) => l[campo]).filter((v) => v != null)).size;
+  return `${plural(distintos("producto_id"), "producto", "productos")} · ${plural(distintos("ubicacion_id"), "ranura", "ranuras")} en ${plural(distintos("zona_id"), "almacén", "almacenes")}`;
+}
+
+// "ubicacion:producto" → número de línea que se marca sobre la caja.
+export function marcasPedido(lineas) {
+  const marcas = new Map();
+  for (const l of lineas) {
+    const clave = `${l.ubicacion_id}:${l.producto_id}`;
+    if (l.ubicacion_id != null && !marcas.has(clave)) marcas.set(clave, l.n);
+  }
+  return marcas;
+}
+
 export async function rpc(nombre, args) {
   const { data, error } = await supabase.rpc(nombre, args);
   if (error) {
     // PGRST202: la función no existe todavía en la base.
+    if (String(error.message).startsWith("GEMELO_CAMBIO")) {
+      throw Object.assign(new Error(MENSAJE_CAMBIO), { cambio: true });
+    }
     throw new Error(error.code === "PGRST202" ? "Falta aplicar la migración del gemelo digital." : error.message);
   }
   return data;
+}
+
+// Etiqueta de ranura (GEMELO:U:id), etiqueta de producto (enlace a su ficha) o código de barras.
+export async function leerCodigo(codigo) {
+  const valor = String(codigo || "").trim();
+  if (valor.startsWith(PREFIJO_QR_RANURA)) {
+    const id = Number(valor.slice(PREFIJO_QR_RANURA.length));
+    return Number.isInteger(id) && id > 0 ? { tipo: "ranura", id } : { tipo: "desconocido", valor };
+  }
+  const enlace = /\/productos\/(\d+)\/ficha/.exec(valor);
+  if (enlace) return { tipo: "producto", id: Number(enlace[1]), valor, enlace: true };
+  const filas = valor ? await rpc("resolver_identificador", { p_codigo: valor }) : [];
+  const id = (Array.isArray(filas) ? filas : filas ? [filas] : [])[0]?.producto_id;
+  return id ? { tipo: "producto", id, valor } : { tipo: "desconocido", valor };
 }
 
 /* ── textos ─────────────────────────────────────────────────────────────── */

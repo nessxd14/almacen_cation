@@ -56,3 +56,44 @@ dialog.gemelo-dialogo::backdrop { animation: gemelo-fundido .25s ease both; }
     transition: none !important;
   }
 }
+
+/* ── antigüedad del conteo ── */
+.gemelo .gemelo-caja.is-edad:not(.is-seleccionada) { box-shadow: 0 0 0 3px var(--edad); }
+.gemelo .gemelo-caja.is-edad-reciente { --edad: #16a34a; }
+.gemelo .gemelo-caja.is-edad-media { --edad: #f59e0b; }
+.gemelo .gemelo-caja.is-edad-vieja { --edad: #dc2626; filter: saturate(.65); }
+.gemelo-celda.is-edad-reciente { background: #16a34a; }
+.gemelo-celda.is-edad-media { background: #f59e0b; }
+.gemelo-celda.is-edad-vieja { background: #dc2626; }
+
+/* ── pedido, ubicación principal y ranura bloqueada ── */
+.gemelo .gemelo-caja.is-pedido:not(.is-seleccionada) { z-index: 1; animation: gemelo-caer .55s backwards, gemelo-pedido 1.2s ease-in-out infinite; }
+.gemelo-linea { position: absolute; top: -9px; left: -9px; display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; border: 2px solid #fff; border-radius: 50%; background: #7c3aed; color: #fff; font-size: 11px; font-weight: 700; line-height: 1; }
+.gemelo-estrella { position: absolute; bottom: -7px; left: -7px; display: flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; background: #fff; color: #d97706; font-size: 12px; line-height: 1; box-shadow: 0 1px 4px rgba(15,27,45,.25); }
+.gemelo-celda.is-pedido { background: #7c3aed; box-shadow: 0 0 0 2px rgba(124,58,237,.35); }
+.gemelo .is-bloqueada .gemelo-hueco { border: 2px solid #fca5a5; background: repeating-linear-gradient(135deg, rgba(220,38,38,.07) 0 8px, rgba(220,38,38,.16) 8px 16px); color: #b42318; }
+.gemelo-bloqueo { font-weight: 700; text-align: right; line-height: 1.2; }
+.gemelo-celda.is-bloqueada { background-image: repeating-linear-gradient(135deg, #dc2626 0 3px, transparent 3px 6px); }
+@keyframes gemelo-pedido { 0%,100% { box-shadow: 0 0 0 3px #7c3aed; } 50% { box-shadow: 0 0 0 7px rgba(124,58,237,.25); } }
+
+/* ── tablet (768–1279 px) ── */
+.gemelo.is-tablet button:not(.gemelo-caja):not(.gemelo-hueco) { min-height: 44px; min-width: 44px; }
+.gemelo-tira { display: flex; align-items: stretch; gap: 6px; overflow-x: auto; }
+.gemelo-cajon { position: fixed; z-index: 40; top: 6px; bottom: 6px; right: 6px; width: min(400px, calc(100vw - 12px)); overflow-y: auto; overscroll-behavior: contain; padding: 16px; border: 1px solid #dbe4f1; border-radius: 18px; background: #f8fafc; box-shadow: -10px 0 30px rgba(15,27,45,.14); animation: gemelo-cajon .32s cubic-bezier(.2,.8,.2,1) both; }
+.gemelo .gemelo-flotante { position: fixed; z-index: 30; right: 20px; bottom: 20px; min-height: 52px; padding: 0 18px; border-radius: 16px; box-shadow: 0 12px 30px rgba(37,99,235,.35); }
+@keyframes gemelo-cajon { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: none; } }
+
+/* ── modo celular ── */
+.gemelo-celular { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 480px; min-height: calc(100dvh - 32px); margin: 0 auto; }
+.gemelo-visor { position: relative; flex: none; height: 260px; overflow: hidden; border-radius: 18px; background: #0f1b2d; }
+.gemelo-esquina { position: absolute; width: 34px; height: 34px; border: 3px solid #fff; }
+.gemelo-esquina.is-1 { top: 18px; left: 18px; border-right: 0; border-bottom: 0; border-top-left-radius: 8px; }
+.gemelo-esquina.is-2 { top: 18px; right: 18px; border-left: 0; border-bottom: 0; border-top-right-radius: 8px; }
+.gemelo-esquina.is-3 { bottom: 40px; left: 18px; border-right: 0; border-top: 0; border-bottom-left-radius: 8px; }
+.gemelo-esquina.is-4 { bottom: 40px; right: 18px; border-left: 0; border-top: 0; border-bottom-right-radius: 8px; }
+.gemelo-barrido { position: absolute; left: 24px; right: 24px; height: 2px; background: #38bdf8; box-shadow: 0 0 14px 3px rgba(56,189,248,.65); animation: gemelo-barrido 2.2s ease-in-out infinite; }
+.gemelo .gemelo-paso { width: 72px; height: 72px; border-radius: 18px; font-size: 34px; }
+.gemelo-pie { position: sticky; bottom: 8px; z-index: 5; margin-top: auto; display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid #dbe4f1; border-radius: 16px; background: #fff; box-shadow: 0 10px 30px rgba(15,27,45,.14); }
+.gemelo-deslizar { animation: gemelo-deslizar .3s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes gemelo-barrido { 0%,100% { top: 26px; } 50% { top: 210px; } }
+@keyframes gemelo-deslizar { from { opacity: 0; transform: translateX(32px); } to { opacity: 1; transform: none; } }
