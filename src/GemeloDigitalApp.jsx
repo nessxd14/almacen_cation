@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Box, LayoutGrid, Loader, Move, ScanLine, Search } from "lucide-react";
+import { ArrowLeft, Box, LayoutGrid, Loader, Maximize2, Minimize2, Move, ScanLine, Search } from "lucide-react";
 import EscanerCodigo from "./EscanerCodigo";
 import BarraAlmacenes from "./gemelo/BarraAlmacenes";
 import PlanoAlmacen from "./gemelo/PlanoAlmacen";
@@ -8,6 +8,7 @@ import FichaProducto from "./gemelo/FichaProducto";
 import DialogoColocar from "./gemelo/DialogoColocar";
 import { PanelCaja, PanelRanura, ResumenMueble, ResumenZona } from "./gemelo/PanelDetalle";
 import { Aviso, Boton, Confirmar, Rotulo } from "./gemelo/ui";
+import { usePantallaCompleta } from "./gemelo/usePantallaCompleta";
 import { useUsuarioActual } from "./lib/useAuth";
 import {
   abreviaturaUnidad, buscarRanura, cantidad, completo, conUnidad, plural, resumenMueble, rpc,
@@ -45,6 +46,8 @@ export default function GemeloDigitalApp() {
   const [aviso, setAviso] = useState(null);
   const enCurso = useRef(false);
   const panel = useRef(null);
+  const pantalla = usePantallaCompleta(escaneando);
+  const rotuloPantalla = pantalla.activa ? "Mostrar de nuevo el menú lateral de Almacén" : "Ocultar el menú lateral de Almacén";
 
   const avisar = useCallback((mensaje, tipo = "ok") => setAviso({ texto: mensaje, tipo }), []);
   const cerrarAviso = useCallback(() => setAviso(null), []);
@@ -293,10 +296,16 @@ export default function GemeloDigitalApp() {
   return (
     <div className="gemelo flex flex-col gap-4">
       <header className="gemelo-panel relative z-20 flex flex-wrap items-center gap-3 p-3">
+        {pantalla.activa && (
+          <button type="button" onClick={pantalla.volver}
+            className="flex min-h-11 items-center gap-1 rounded-lg px-2 text-[13px] font-semibold text-blue-700 hover:bg-blue-50">
+            <ArrowLeft size={16} aria-hidden="true" />Almacén
+          </button>
+        )}
         <div className="flex flex-1 basis-60 items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-800 text-white"><Box size={21} aria-hidden="true" /></span>
+          <span className={`flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-slate-800 text-white ${pantalla.activa ? "max-sm:hidden" : ""}`}><Box size={21} aria-hidden="true" /></span>
           <div>
-            <div className="gemelo-numero text-lg text-slate-800">Gemelo digital · Almacén</div>
+            <div className="gemelo-numero whitespace-nowrap text-lg text-slate-800">Gemelo digital · Almacén</div>
             <div className="text-xs text-slate-500">{plural(totalCajas, "caja ubicada", "cajas ubicadas")} · Mueble – Nivel – Ranura</div>
           </div>
         </div>
@@ -331,6 +340,12 @@ export default function GemeloDigitalApp() {
           </Boton>
           <Boton tono={compacto ? "activo" : "neutro"} aria-pressed={compacto} onClick={() => setCompacto((v) => !v)}>Vista compacta</Boton>
           {esAdmin && <Boton tono={editando ? "activo" : "neutro"} aria-pressed={editando} onClick={() => setEditando((v) => !v)}>Modo edición</Boton>}
+          {pantalla.disponible && (
+            <Boton title={rotuloPantalla} aria-label={rotuloPantalla} onClick={pantalla.alternar}>
+              {pantalla.activa ? <Minimize2 size={16} aria-hidden="true" /> : <Maximize2 size={16} aria-hidden="true" />}
+              <span className="max-sm:hidden">{pantalla.activa ? "Salir de pantalla completa" : "Pantalla completa"}</span>
+            </Boton>
+          )}
         </div>
       </header>
 

@@ -202,6 +202,10 @@ function AppShell({
   tabsVisibles, gruposVisibles, grupoActivo, tabActivo, Active,
 }) {
   const [menuAbierto, setMenuAbierto] = useState(false);
+  // La activa el gemelo digital: sin menú ni barra superior, solo la pestaña.
+  const [pantallaCompleta, setPantallaCompleta] = useState(false);
+  const [recorrido, setRecorrido] = useState({ actual: tab, anterior: null });
+  if (recorrido.actual !== tab) setRecorrido({ actual: tab, anterior: recorrido.actual });
   const menuButtonRef = useRef(null);
   const sidebarRef = useRef(null);
   const mainRef = useRef(null);
@@ -262,11 +266,14 @@ function AppShell({
   };
 
   return (
-    <AppNavContext.Provider value={{ tab, setTab, conteoPrefill, setConteoPrefill, irAConteo }}>
-      <div className="glass-app">
+    <AppNavContext.Provider value={{
+      tab, setTab, conteoPrefill, setConteoPrefill, irAConteo,
+      tabAnterior: recorrido.anterior, pantallaCompleta, setPantallaCompleta,
+    }}>
+      <div className={`glass-app ${pantallaCompleta ? "is-completa" : ""}`}>
         <a className="glass-skip" href="#contenido-principal">Saltar al contenido</a>
         {menuAbierto && <button type="button" tabIndex={-1} className="glass-backdrop print:hidden" aria-label="Cerrar menú" onClick={() => setMenuAbierto(false)} />}
-        <aside ref={sidebarRef} role={menuAbierto ? "dialog" : undefined} aria-modal={menuAbierto ? true : undefined} aria-label="Navegación principal" className={`glass-sidebar print:hidden ${menuAbierto ? "is-open" : ""}`}>
+        <aside ref={sidebarRef} inert={pantallaCompleta ? true : undefined} role={menuAbierto ? "dialog" : undefined} aria-modal={menuAbierto ? true : undefined} aria-label="Navegación principal" className={`glass-sidebar print:hidden ${menuAbierto ? "is-open" : ""}`}>
           <div className="glass-brand">
             <span className="glass-brand-icon"><Warehouse size={25} strokeWidth={1.8} /></span>
             <span><strong>CATION</strong><small>Almacén</small></span>
@@ -303,7 +310,7 @@ function AppShell({
         </aside>
 
         <div className="glass-workspace" inert={menuAbierto ? true : undefined}>
-          <header className="glass-topbar print:hidden">
+          {!pantallaCompleta && <header className="glass-topbar print:hidden">
             <button type="button" ref={menuButtonRef} className="glass-menu-button" aria-label="Abrir menú" aria-controls="glass-primary-nav" aria-expanded={menuAbierto} onClick={() => setMenuAbierto(true)}><Menu size={21} /></button>
             <div className="glass-page-title">
               <div className="glass-breadcrumb">Almacén <ChevronRight size={13} /> {grupoActivo.label}</div>
@@ -328,7 +335,7 @@ function AppShell({
                 </button>
               ))}
             </nav>
-          </header>
+          </header>}
           <main ref={mainRef} className="glass-content" id="contenido-principal" tabIndex={-1}><Active /></main>
         </div>
       </div>
