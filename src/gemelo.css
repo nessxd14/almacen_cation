@@ -1,0 +1,58 @@
+/* Gemelo digital — estructura y movimiento de la maqueta aprobada. El resto es Tailwind. */
+.gemelo-numero { font-family: "Space Grotesk", Inter, system-ui, sans-serif; font-weight: 700; }
+.gemelo-panel { background: rgba(255,255,255,.78); border: 1px solid #fff; border-radius: 18px; box-shadow: var(--glass-shadow, 0 10px 30px rgba(30,64,120,.08)); backdrop-filter: blur(14px); }
+
+/* ── ranura ── */
+.gemelo-ranura { display: flex; flex-direction: column-reverse; align-items: center; gap: 3px; min-width: 0; }
+.gemelo .gemelo-hueco { flex: 1; width: 100%; min-height: 24px; display: flex; align-items: flex-start; justify-content: space-between; padding: 3px 6px; border: 1px dashed transparent; border-radius: 8px; background: transparent; font-size: 11px; color: #52627a; transition: all .2s; }
+.gemelo .gemelo-hueco:hover { background: rgba(37,99,235,.06); border-color: #9db8e6; }
+.gemelo .is-vacia .gemelo-hueco { border-color: #cfd9e8; background: repeating-linear-gradient(135deg, transparent 0 8px, rgba(143,163,191,.1) 8px 16px); }
+.gemelo .is-seleccionada .gemelo-hueco { border: 2px solid #2563eb; background: rgba(37,99,235,.08); }
+.gemelo .is-destino .gemelo-hueco { border: 2px dashed #2563eb; background: rgba(37,99,235,.06); color: #1d4ed8; font-weight: 600; }
+
+/* ── caja ── */
+.gemelo-carton { position: relative; display: flex; align-items: center; justify-content: center; flex: none; padding: 0; border: 1px solid #a97f4c; border-radius: 4px; background: linear-gradient(180deg,#e4c499,#cfa672); box-shadow: inset 0 3px 0 rgba(255,255,255,.28), 0 3px 0 rgba(90,60,20,.14); }
+.gemelo-carton::before { content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 12%; transform: translateX(-50%); background: rgba(255,255,255,.18); }
+.gemelo-etiqueta { position: relative; display: flex; align-items: center; justify-content: center; min-width: 56%; max-width: 100%; padding: 2px 6px; border-top: 3px solid #2563eb; border-radius: 3px; background: #fffdf7; line-height: 1; color: #0f1b2d; box-shadow: 0 1px 0 rgba(0,0,0,.1); }
+.gemelo-etiqueta.is-libro { border-top-color: #7c3aed; }
+.gemelo .gemelo-caja { min-height: 0; animation: gemelo-caer .55s cubic-bezier(.3,1.35,.5,1) backwards; transition: transform .18s, opacity .25s, filter .25s; }
+.gemelo .gemelo-caja:hover { transform: translateY(-3px); }
+.gemelo .gemelo-caja.is-seleccionada { z-index: 2; animation: gemelo-caer .55s backwards, gemelo-anillo 1.4s ease-in-out infinite; }
+.gemelo .gemelo-caja.is-hallada { animation: gemelo-caer .55s backwards, gemelo-brillo 1.2s ease-in-out infinite; }
+.gemelo .gemelo-caja.is-atenuada { opacity: .25; filter: grayscale(.85); }
+.gemelo .gemelo-caja.is-moviendo { animation: gemelo-balanceo .6s ease-in-out infinite; outline: 2px dashed #2563eb; outline-offset: 2px; }
+.gemelo-punto { position: absolute; top: -5px; right: -5px; width: 11px; height: 11px; border: 2px solid #fff; border-radius: 50%; background: #f97316; animation: gemelo-parpadeo 1.6s infinite; }
+
+/* ── plano ── */
+.gemelo .gemelo-tarjeta { animation: gemelo-subir .45s cubic-bezier(.2,.9,.3,1) backwards; transition: transform .2s, box-shadow .2s, border-color .2s; }
+.gemelo .gemelo-tarjeta:hover { transform: translateY(-4px) scale(1.02); border-color: #2563eb; box-shadow: 0 14px 30px rgba(37,99,235,.15); }
+.gemelo-celda { display: block; border-radius: 2px; background: #e3ebf6; transition: all .3s; }
+.gemelo-celda.is-ocupada { background: #d6b183; }
+.gemelo-celda.is-desfase { background: #f97316; }
+.gemelo-celda.is-hallada { background: #f59e0b; box-shadow: 0 0 0 2px rgba(245,158,11,.4); }
+.gemelo-celda.is-atenuada { opacity: .3; }
+
+/* ── transiciones ── */
+.gemelo-acercar { animation: gemelo-acercar .5s cubic-bezier(.2,.9,.3,1) both; }
+.gemelo-alejar { animation: gemelo-alejar .45s cubic-bezier(.2,.9,.3,1) both; }
+.gemelo-aparecer { animation: gemelo-subir .35s ease both; }
+dialog.gemelo-dialogo[open] { animation: gemelo-pop .38s cubic-bezier(.2,1.25,.4,1) both; }
+dialog.gemelo-dialogo::backdrop { animation: gemelo-fundido .25s ease both; }
+
+@keyframes gemelo-caer { from { transform: translateY(-34px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes gemelo-anillo { 0%,100% { box-shadow: 0 0 0 3px #2563eb; } 50% { box-shadow: 0 0 0 7px rgba(37,99,235,.25); } }
+@keyframes gemelo-brillo { 0%,100% { box-shadow: 0 0 0 2px #f59e0b; } 50% { box-shadow: 0 0 0 6px rgba(245,158,11,.3); } }
+@keyframes gemelo-balanceo { 0%,100% { transform: rotate(-2deg); } 50% { transform: rotate(2deg) translateY(-3px); } }
+@keyframes gemelo-parpadeo { 50% { opacity: .3; } }
+@keyframes gemelo-subir { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes gemelo-acercar { from { opacity: 0; transform: scale(.3); } to { opacity: 1; transform: none; } }
+@keyframes gemelo-alejar { from { opacity: 0; transform: scale(1.12); } to { opacity: 1; transform: none; } }
+@keyframes gemelo-fundido { from { opacity: 0; } to { opacity: 1; } }
+@keyframes gemelo-pop { from { opacity: 0; transform: translateY(16px) scale(.92); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .gemelo, .gemelo *, .gemelo *::before, dialog.gemelo-dialogo, dialog.gemelo-dialogo[open], dialog.gemelo-dialogo::backdrop, dialog.gemelo-dialogo * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
