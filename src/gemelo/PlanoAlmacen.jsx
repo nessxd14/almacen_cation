@@ -1,8 +1,20 @@
 import { AlertTriangle } from "lucide-react";
 import { Boton } from "./ui";
-import { fechaCorta, plural, resalte, resumenMueble } from "../lib/gemelo";
+import { fechaCorta, peorAntiguedad, plural, resalte, resumenMueble } from "../lib/gemelo";
 
 function claseCelda(ranura, filtro) {
+  const bloqueada = ranura.bloqueo_motivo ? " is-bloqueada" : "";
+  return `${colorCelda(ranura, filtro)}${bloqueada}`;
+}
+
+function colorCelda(ranura, filtro) {
+  if (filtro.pedido) {
+    return ranura.cajas.some((c) => filtro.pedido.has(`${ranura.ubicacion_id}:${c.producto_id}`)) ? "is-pedido" : "is-atenuada";
+  }
+  if (filtro.antiguedad && !filtro.texto.trim()) {
+    const edad = peorAntiguedad(ranura.cajas);
+    return edad ? `is-edad-${edad}` : "";
+  }
   const filtrando = filtro.texto.trim() || filtro.soloDesfases;
   if (filtrando) return ranura.cajas.some((c) => resalte(c, filtro)) ? "is-hallada" : "is-atenuada";
   if (ranura.cajas.some((c) => c.conteo_pendiente)) return "is-desfase";
@@ -29,8 +41,12 @@ export default function PlanoAlmacen({ zona, esAdmin, esGerente, ocupado, filtro
         )}
         <div className="flex flex-wrap gap-3 text-xs text-slate-500">
           <Leyenda color="bg-[#e3ebf6]" texto="Vacía" />
-          <Leyenda color="bg-[#d6b183]" texto="Con cajas" />
-          <Leyenda color="bg-[#f97316]" texto="Con desfase" />
+          {!filtro.antiguedad && (
+            <>
+              <Leyenda color="bg-[#d6b183]" texto="Con cajas" />
+              <Leyenda color="bg-[#f97316]" texto="Con desfase" />
+            </>
+          )}
         </div>
       </div>
 

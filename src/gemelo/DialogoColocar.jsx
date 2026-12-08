@@ -9,7 +9,8 @@ import { cantidad, conUnidad, nombreUnidad, plural, rpc } from "../lib/gemelo";
 
 const LIMITE = 100;
 
-function Fila({ producto, onElegir }) {
+// accion = botón que coloca todo de una vez; tocar la fila deja elegir la cantidad.
+function Fila({ producto, accion, onAccion, onElegir }) {
   const contenido = (
     <>
       <ImagenProducto url={producto.imagen_miniatura_url} nombre={producto.nombre} className="h-10 w-10 flex-none rounded-lg" />
@@ -20,12 +21,13 @@ function Fila({ producto, onElegir }) {
       {producto.cantidad_base !== null && <span className="text-[13px] font-semibold">{conUnidad(producto.cantidad_base, producto.unidad_base)}</span>}
     </>
   );
-  const clase = "flex min-h-12 w-full items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-left";
+  const clase = "flex min-h-12 min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-left";
   return (
-    <li>
+    <li className="flex items-stretch gap-1.5">
       {onElegir
         ? <button type="button" className={`${clase} hover:border-blue-500`} onClick={() => onElegir(producto)}>{contenido}</button>
         : <div className={clase}>{contenido}</div>}
+      {onAccion && <Boton tono="primario" className="flex-none" onClick={() => onAccion(producto)}>{accion}</Boton>}
     </li>
   );
 }
@@ -43,16 +45,16 @@ const origenesDe = (lugares) => (lugares || [])
 const saldoEn = (producto, origenId) => producto?.origenes?.find((o) => o.origenId === origenId)?.saldo ?? 0;
 
 // destino = { ubicacionId, etiqueta }. Sin destino es el modo "explorar":
-// al elegir un producto se pasa a señalar la ranura en el plano.
-export default function DialogoColocar({ destino, inicial, puedeOperar, ocupado, onCerrar, onElegirRanura, onColocar }) {
+// «Colocar» cierra la ventana y se toca la ranura en el plano.
+export default function DialogoColocar({ destino, avance, porUbicar, puedeOperar, ocupado, onCerrar, onElegirRanura, onColocar }) {
   const [texto, setTexto] = useState("");
   const [desde, setDesde] = useState(null); // origen que se está explorando
   const [antiguas, setAntiguas] = useState([]);
   const [lista, setLista] = useState({ clave: null, enOrigen: [], otros: [], error: "" });
-  const [elegido, setElegido] = useState(inicial || null);
-  const [origenId, setOrigenId] = useState(inicial?.origenId ?? null);
-  const [valor, setValor] = useState(inicial ? String(saldoEn(inicial, inicial.origenId)) : "");
-  const [soloAsignar, setSoloAsignar] = useState(inicial ? !(saldoEn(inicial, inicial.origenId) > 0) : false);
+  const [elegido, setElegido] = useState(null);
+  const [origenId, setOrigenId] = useState(null);
+  const [valor, setValor] = useState("");
+  const [soloAsignar, setSoloAsignar] = useState(false);
   const clave = `${desde ?? ""}|${texto}`;
 
   useEffect(() => {
@@ -97,7 +99,6 @@ export default function DialogoColocar({ destino, inicial, puedeOperar, ocupado,
     // El origen que se estaba mirando; si ahí no hay, el primero con stock.
     const id = origenes.some((o) => o.origenId === desde) ? desde : origenes[0]?.origenId ?? null;
     const completo = { ...producto, origenes, origenId: id };
-    if (!destino) { onElegirRanura(completo); return; }
     setElegido(completo);
     tomarDe(completo, id);
   }
@@ -108,7 +109,13 @@ export default function DialogoColocar({ destino, inicial, puedeOperar, ocupado,
   const traer = Number(valor);
   const valido = soloAsignar || (traer > 0 && traer <= disponible);
   const cargando = lista.clave !== clave;
-  const titulo = destino ? `Colocar en ${destino.etiqueta}` : desde === null ? "Por ubicar" : "Ubicaciones anteriores";
+  const titulo = destino ? `Elegir caja para ${destino.etiqueta}` : desde === null ? "Por ubicar" : "Ubicaciones anteriores";
+  const nombreDesde = desde === null ? "Por ubicar" : etiquetaUbicacion(antiguas.find((o) => o.ubicacion_id === desde));
+  const colocarTodo = (producto) => {
+    if (ocupado) return;
+    if (destino) onColocar(producto, Number(producto.cantidad_base), desde);
+    else onElegirRanura({ ...producto, origenId: desde, origenNombre: nombreDesde });
+  };
 
   return (
     <CatalogDialog onClose={onCerrar} label={titulo} className="gemelo-dialogo !w-[min(540px,calc(100vw-24px))]">
@@ -120,6 +127,11 @@ export default function DialogoColocar({ destino, inicial, puedeOperar, ocupado,
 
         {!elegido ? (
           <>
+            {!destino && avance && (
+              <div className="rounded-xl border border-orange-200 bg-orange-50 px-3 py-2 text-xs font-semibold text-orange-900">
+                Reordenamiento · {avance.porcentaje}% ubicado · {plural(porUbicar, "caja", "cajas")} esperando ranura
+              </div>
+            )}
             {antiguas.length > 0 && (
               <label className="flex flex-col gap-1 text-[13px] font-semibold">
                 Traer desde
@@ -135,13 +147,26 @@ export default function DialogoColocar({ destino, inicial, puedeOperar, ocupado,
             <input autoFocus value={texto} onChange={(e) => setTexto(e.target.value)} aria-label="Buscar producto"
               placeholder={`Buscar en ${desde === null ? "Por ubicar" : "esa ubicación"}${destino ? " o en todo el catálogo" : ""}…`}
               className="h-11 rounded-lg border border-slate-300 px-3 text-sm" />
-            {!destino && puedeOperar && <p className="text-xs text-slate-500">Elige un producto y después toca la ranura donde va.</p>}
+            {puedeOperar && (
+              <p className="text-xs text-slate-500">
+                {destino ? "Toca «Colocar aquí» para traer todo, o la caja para elegir cuánto." : "Toca «Colocar» y después la ranura destino en el mueble."}
+              </p>
+            )}
             {lista.error && <p role="alert" className="text-xs text-red-700">{lista.error}</p>}
             <div className="flex max-h-[55vh] min-h-40 flex-col gap-3 overflow-auto">
               {cargando && <p role="status" className="text-[13px] text-slate-500">Buscando…</p>}
-              {!cargando && lista.enOrigen.length === 0 && lista.otros.length === 0 && <p className="text-[13px] text-slate-500">Sin resultados.</p>}
+              {!cargando && !lista.error && lista.enOrigen.length === 0 && lista.otros.length === 0 && (
+                <p className="text-[13px] text-slate-500">
+                  {!texto.trim() && desde === null ? "Todo está ubicado. No quedan cajas en Por ubicar." : "Sin resultados."}
+                </p>
+              )}
               {lista.enOrigen.length > 0 && (
-                <ul className="flex flex-col gap-1.5">{lista.enOrigen.map((p) => <Fila key={p.producto_id} producto={p} onElegir={puedeOperar ? elegir : null} />)}</ul>
+                <ul className="flex flex-col gap-1.5">
+                  {lista.enOrigen.map((p) => (
+                    <Fila key={p.producto_id} producto={p} onElegir={puedeOperar && destino ? elegir : null}
+                      accion={destino ? "Colocar aquí" : "Colocar"} onAccion={puedeOperar && !cargando ? colocarTodo : null} />
+                  ))}
+                </ul>
               )}
               {!cargando && lista.enOrigen.length === LIMITE && <p className="text-xs text-slate-500">Se muestran los primeros {LIMITE}. Escribe para encontrar el resto.</p>}
               {lista.otros.length > 0 && (

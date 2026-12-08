@@ -112,7 +112,9 @@ export default function FichaProducto({ productoId, ubicacionId, puedeOperar, on
                   const contenido = (
                     <>
                       <span className="gemelo-numero text-[13px]">{codigoLugar(l)}</span>
-                      <span className="flex-1 text-xs text-slate-500">{nota}</span>
+                      <span className="flex-1 text-xs text-slate-500">
+                        {l.es_principal && <b className="mr-1.5 text-amber-700">★ Principal</b>}{nota}
+                      </span>
                       <span className="text-[13px] font-semibold">{conUnidad(l.cantidad_base, unidad)}</span>
                     </>
                   );

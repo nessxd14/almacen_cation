@@ -1,16 +1,24 @@
-import { TAMANOS, cantidad, conUnidad, tamanoDe } from "../lib/gemelo";
+import { TAMANOS, cantidad, conUnidad, tamanoDe, textoAntiguedad } from "../lib/gemelo";
 
-export default function Caja({ caja, codigo, compacto, seleccionada, moviendo, resaltada, retraso = 0, onClick }) {
+export default function Caja({ caja, codigo, compacto, seleccionada, moviendo, resaltada, edad, marca, retraso = 0, onClick }) {
   const { ancho, alto } = TAMANOS[tamanoDe(caja)];
   const escala = compacto ? 0.68 : 1;
   const texto = cantidad(caja.cantidad_base);
-  const etiqueta = `${caja.nombre}, ${conUnidad(caja.cantidad_base, caja.unidad_base)}, ubicación ${codigo}`;
+  const principal = caja.es_principal && caja.lugares > 1;
+  const etiqueta = [
+    `${caja.nombre}, ${conUnidad(caja.cantidad_base, caja.unidad_base)}, ubicación ${codigo}`,
+    principal && "ubicación principal",
+    edad && textoAntiguedad(caja.ultimo_conteo_en).toLowerCase(),
+    marca != null && `línea ${marca} del pedido`,
+  ].filter(Boolean).join(", ");
   const clases = [
     "gemelo-carton gemelo-caja",
     seleccionada && "is-seleccionada",
     moviendo && "is-moviendo",
     !seleccionada && !moviendo && resaltada === true && "is-hallada",
     resaltada === false && !seleccionada && !moviendo && "is-atenuada",
+    edad && `is-edad is-edad-${edad}`,
+    marca != null && "is-pedido",
   ].filter(Boolean).join(" ");
   const letra = Math.max(9, Math.round((alto > 30 ? 17 : 13) * escala) - Math.max(0, texto.length - 4) * 2);
 
@@ -21,6 +29,8 @@ export default function Caja({ caja, codigo, compacto, seleccionada, moviendo, r
         <span className="gemelo-numero truncate" style={{ fontSize: letra }}>{texto}</span>
       </span>
       {caja.conteo_pendiente && <span className="gemelo-punto" aria-hidden="true" />}
+      {principal && <span className="gemelo-estrella" aria-hidden="true">★</span>}
+      {marca != null && <span className="gemelo-linea" aria-hidden="true">{marca}</span>}
     </button>
   );
 }

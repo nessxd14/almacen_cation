@@ -163,6 +163,17 @@ export async function buscarAgrupado(q) {
  * (brief W5 #5).
  * -> { ubicaciones: [{id, label, cantidad_base?, es_principal?}], sinAsignacion }
  */
+// Ranuras bloqueadas del gemelo digital: no reciben stock. Va aparte para que, sin la
+// columna (migración sin aplicar), las listas sigan funcionando.
+async function ubicacionesBloqueadas() {
+  try {
+    const { data } = await supabase.from("ubicacion").select("id").not("bloqueo_motivo", "is", null);
+    return new Set((data || []).map((u) => u.id));
+  } catch {
+    return new Set();
+  }
+}
+
 export async function ubicacionesParaOperacion({ productoId, modo, sucursalPreferidaId, nombreSucursal }) {
   if (!productoId) return { ubicaciones: [], sinAsignacion: false };
   const pid = Number(productoId);
@@ -190,7 +201,8 @@ export async function ubicacionesParaOperacion({ productoId, modo, sucursalPrefe
       .select("es_principal, ubicacion:ubicacion_id(id, codigo_zona, estante, nivel, compartimiento, sucursal_id)")
       .eq("producto_id", pid)
       .order("es_principal", { ascending: false });
-    const asignadas = (data || []).filter((r) => r.ubicacion);
+    const bloqueadas = await ubicacionesBloqueadas();
+    const asignadas = (data || []).filter((r) => r.ubicacion && !bloqueadas.has(r.ubicacion.id));
 
     if (asignadas.length === 0) {
       const { data: todas } = await supabase
@@ -199,7 +211,8 @@ export async function ubicacionesParaOperacion({ productoId, modo, sucursalPrefe
         .eq("activo", true)
         .order("codigo_zona").order("estante").order("nivel").order("compartimiento");
       return {
-        ubicaciones: (todas || []).map((u) => ({ id: u.id, label: labelUbicacion(u, { nombreSucursal }) })),
+        ubicaciones: (todas || []).filter((u) => !bloqueadas.has(u.id))
+          .map((u) => ({ id: u.id, label: labelUbicacion(u, { nombreSucursal }) })),
         sinAsignacion: true,
       };
     }

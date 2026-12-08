@@ -7,14 +7,17 @@
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { DetallePedido } from "./PedidosApp";
 import ResumenPreparacionDespacho from "./ResumenPreparacionDespacho";
+import VerEnGemelo from "./gemelo/VerEnGemelo";
 import { idOperacion } from "./lib/operacionesMovil";
 import { useSucursal } from "./lib/useSucursal";
+import { useAuth } from "./lib/useAuth";
 
 export default function PedidoDetallePage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const { sucursalActivaId, nombreSucursal } = useSucursal();
+  const { usuario } = useAuth();
   const preparacionId = idOperacion(params.get('preparacion'));
   const sucursalId = idOperacion(params.get('sucursal')) || sucursalActivaId;
 
@@ -29,5 +32,5 @@ export default function PedidoDetallePage() {
     else navigate("/");
   };
 
-  return <div className="glass-app"><main className="glass-content">{preparacionId && sucursalId && <ResumenPreparacionDespacho pedidoId={id} preparacionId={preparacionId} sucursalId={sucursalId} nombreSucursal={nombreSucursal(Number(sucursalId))} />}<DetallePedido pedidoId={Number(id)} onBack={handleBack} /></main></div>;
+  return <div className="glass-app"><main className="glass-content">{preparacionId && sucursalId && <ResumenPreparacionDespacho pedidoId={id} preparacionId={preparacionId} sucursalId={sucursalId} nombreSucursal={nombreSucursal(Number(sucursalId))} />}<VerEnGemelo usuario={usuario} tipo="pedido" id={Number(id)} className="mb-3 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700" /><DetallePedido pedidoId={Number(id)} onBack={handleBack} /></main></div>;
 }

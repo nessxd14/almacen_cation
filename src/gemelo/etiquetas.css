@@ -1,0 +1,30 @@
+/* Hoja A4 vertical, 3 × 8, en milímetros: se imprime al 100 %. */
+.ge-raiz { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: #e8eef7; }
+.ge-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid #dbe4f1; background: #fff; }
+.ge-hojas { flex: 1; overflow: auto; padding: 16px; }
+.ge-hoja { box-sizing: border-box; display: flex; flex-direction: column; width: 210mm; height: 297mm; margin: 0 auto 16px; padding: 10mm; background: #fff; color: #0f1b2d; box-shadow: 0 10px 30px rgba(15,27,45,.18); }
+.ge-cabecera { display: flex; justify-content: space-between; gap: 6mm; height: 18mm; }
+.ge-cabecera h1 { margin: 0; font-size: 16pt; line-height: 1.2; }
+.ge-cabecera p { margin: 1.5mm 0 0; font-size: 8.5pt; color: #52627a; }
+.ge-numero-hoja { display: flex; flex-direction: column; align-items: flex-end; font-size: 9pt; white-space: nowrap; }
+.ge-numero-hoja span { color: #52627a; }
+.ge-grilla { display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 28mm; gap: 2.5mm; align-content: start; flex: 1; }
+.ge-etiqueta { box-sizing: border-box; display: flex; align-items: center; gap: 3mm; min-width: 0; padding: 2mm; border: 1px dashed #94a3b8; border-radius: 2mm; break-inside: avoid; }
+.ge-qr { flex: none; width: 22mm; height: 22mm; }
+.ge-texto { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+.ge-almacen { overflow: hidden; font-size: 7.5pt; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; text-overflow: ellipsis; color: #52627a; }
+.ge-codigo { font-size: 23pt; white-space: nowrap; }
+.ge-detalle { font-size: 8pt; color: #52627a; }
+.ge-pie { display: flex; justify-content: space-between; gap: 4mm; font-size: 8pt; color: #52627a; }
+
+@media print {
+  body:has(.ge-raiz) { margin: 0; background: #fff; }
+  body:has(.ge-raiz) > *:not(.ge-raiz) { display: none !important; }
+  .ge-raiz { position: static; display: block; background: #fff; }
+  .ge-barra { display: none; }
+  .ge-hojas { overflow: visible; padding: 0; }
+  /* El margen lo pone @page: la hoja ocupa el área imprimible (190 × 277 mm). */
+  .ge-hoja { width: 190mm; height: 276mm; margin: 0; padding: 0; box-shadow: none; break-after: page; }
+  .ge-hoja:last-child { break-after: auto; }
+  .ge-etiqueta, .ge-qr { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

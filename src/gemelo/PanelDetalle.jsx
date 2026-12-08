@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
-import { Maximize2, X } from "lucide-react";
+import { Maximize2, QrCode, X } from "lucide-react";
 import QRCode from "qrcode";
 import { Boton, Dato, Rotulo } from "./ui";
+import Historial from "./Historial";
+import ParaContarHoy from "./ParaContarHoy";
 import { enlaceFicha } from "../lib/fichaProducto";
 import {
-  TAMANOS, abreviaturaUnidad, cantidad, completo, conSigno, conUnidad, fechaCorta, nombreNivel,
-  nombreUnidad, plural, rpc, resumenMueble, tamanoDe,
+  COLOR_ANTIGUEDAD, MOTIVOS_BLOQUEO, TAMANOS, abreviaturaUnidad, cantidad, completo, conSigno, conUnidad, fechaCorta,
+  nivelAntiguedad, nombreNivel, nombreUnidad, plural, rpc, resumenMueble, tamanoDe, textoAntiguedad,
 } from "../lib/gemelo";
 
 const Cerrar = ({ titulo, onCerrar }) => (
@@ -24,7 +26,13 @@ const Barra = ({ titulo, porcentaje }) => (
   </div>
 );
 
-export function ResumenZona({ zona, onAbrir }) {
+const Antiguedad = ({ caja }) => (
+  <span className={`text-xs font-semibold ${COLOR_ANTIGUEDAD[nivelAntiguedad(caja.ultimo_conteo_en)]}`}>
+    {textoAntiguedad(caja.ultimo_conteo_en)}
+  </span>
+);
+
+export function ResumenZona({ zona, version, onAbrir, onContarHoy }) {
   const muebles = zona.muebles.map((m) => ({ mueble: m, ...resumenMueble(m) }));
   const suma = (campo) => muebles.reduce((s, m) => s + m[campo], 0);
   const ranuras = suma("ranuras");
@@ -38,6 +46,7 @@ export function ResumenZona({ zona, onAbrir }) {
         <Dato titulo="Desfases" valor={suma("desfases")} naranja />
       </div>
       <Barra titulo="Ocupación total" porcentaje={ranuras ? Math.round((suma("ocupadas") / ranuras) * 100) : 0} />
+      <ParaContarHoy zonaId={zona.id} version={version} onElegir={onContarHoy} />
       {muebles.length > 0 && (
         <div>
           <Rotulo className="mb-2">Desfases por mueble</Rotulo>
@@ -79,7 +88,10 @@ export function ResumenMueble({ mueble }) {
   );
 }
 
-export function PanelRanura({ ranura, puedeOperar, onCaja, onAgregar, onCerrar }) {
+export function PanelRanura({
+  ranura, version, puedeOperar, esAdmin, ocupado, onCaja, onAgregar, onBloquear, onDesbloquear, onEtiqueta, onCerrar,
+}) {
+  const bloqueo = ranura.bloqueo_motivo;
   return (
     <div className="gemelo-aparecer flex flex-col gap-4">
       <Cerrar titulo="Ranura seleccionada" onCerrar={onCerrar} />
@@ -89,7 +101,12 @@ export function PanelRanura({ ranura, puedeOperar, onCaja, onAgregar, onCerrar }
           {nombreNivel(ranura.nivel) === "Piso" ? "Piso" : `Nivel ${ranura.nivel}`} · Ranura {ranura.ranura} · {plural(ranura.cajas.length, "caja", "cajas")}
         </div>
       </div>
-      {ranura.cajas.length === 0 && (
+      {bloqueo && (
+        <div role="note" className="rounded-xl border border-red-200 bg-red-50 p-3 text-[13px] font-medium text-red-800">
+          Bloqueada · {bloqueo}. No se puede colocar ni soltar cajas aquí.
+        </div>
+      )}
+      {ranura.cajas.length === 0 && !bloqueo && (
         <div className="rounded-xl border border-dashed border-slate-300 p-4 text-center text-[13px] text-slate-500">
           Ranura vacía. Agrega una caja o mueve una desde otra ranura.
         </div>
@@ -107,7 +124,19 @@ export function PanelRanura({ ranura, puedeOperar, onCaja, onAgregar, onCerrar }
           </button>
         ))}
       </div>
-      {puedeOperar && <Boton tono="primario" onClick={() => onAgregar(ranura)}>+ Agregar caja a esta ranura</Boton>}
+      {puedeOperar && !bloqueo && <Boton tono="primario" onClick={() => onAgregar(ranura)}>+ Agregar caja a esta ranura</Boton>}
+      {esAdmin && (bloqueo ? (
+        <Boton disabled={ocupado} onClick={() => onDesbloquear(ranura)}>Desbloquear ranura</Boton>
+      ) : (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[13px] font-semibold text-slate-600">Bloquear ranura:</span>
+          {MOTIVOS_BLOQUEO.map((motivo) => (
+            <Boton key={motivo} tono="peligro" disabled={ocupado} onClick={() => onBloquear(ranura, motivo)}>{motivo}</Boton>
+          ))}
+        </div>
+      ))}
+      <Boton onClick={() => onEtiqueta(ranura)}><QrCode size={15} aria-hidden="true" />Imprimir etiqueta QR de {ranura.codigo}</Boton>
+      <Historial ubicacionId={ranura.ubicacion_id} limite={6} version={version} />
     </div>
   );
 }
@@ -151,6 +180,7 @@ function Conteo({ caja, ocupado, onContar }) {
             <Boton className="w-10 !px-0" aria-label="Sumar uno" onClick={() => paso(1)}>+</Boton>
           </span>
         </div>
+        <Antiguedad caja={caja} />
         <div className="flex justify-between text-[13px]">
           <span className="text-slate-500">Según sistema</span><span className="font-semibold">{conUnidad(sistema, unidad)}</span>
         </div>
@@ -183,7 +213,7 @@ function Conteo({ caja, ocupado, onContar }) {
 
 export function PanelCaja({
   zona, mueble, ranura, caja, sucursalId, version, puedeOperar, ocupado,
-  onCerrar, onFicha, onTamano, onContar, onMover, onQuitar, onIr,
+  onCerrar, onFicha, onTamano, onContar, onMover, onQuitar, onIr, onPrincipal,
 }) {
   const [lugares, setLugares] = useState({ productoId: null, filas: [] });
   useEffect(() => {
@@ -225,6 +255,14 @@ export function PanelCaja({
       </div>
       <Boton onClick={onFicha}><Maximize2 size={15} />Ver ficha del producto</Boton>
 
+      {caja.es_principal ? (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] font-semibold text-amber-800">
+          ★ Ubicación principal · se repone primero
+        </div>
+      ) : puedeOperar && (
+        <Boton disabled={ocupado} onClick={onPrincipal}>★ Marcar como ubicación principal</Boton>
+      )}
+
       <div>
         <Rotulo className="mb-2">Ubicación · almacén {zona.codigo}</Rotulo>
         <div className="grid grid-cols-3 gap-2">
@@ -246,6 +284,7 @@ export function PanelCaja({
       ) : (
         <div className="rounded-xl border border-slate-200 bg-white p-3 text-[13px]">
           Según sistema: <b>{conUnidad(caja.cantidad_base, caja.unidad_base)}</b>
+          <div className="mt-1"><Antiguedad caja={caja} /></div>
           {caja.conteo_pendiente && <div className="mt-1 text-orange-700">Conteo pendiente: {conUnidad(caja.conteo_pendiente.contado, caja.unidad_base)}</div>}
         </div>
       )}
@@ -258,6 +297,8 @@ export function PanelCaja({
           <div className="truncate text-xs text-slate-500">{zona.codigo}{caja.sku_interno ? ` · ${caja.sku_interno}` : ""}</div>
         </div>
       </div>
+
+      <Historial ubicacionId={ranura.ubicacion_id} limite={5} version={version} />
 
       {otras.length > 0 && (
         <div>

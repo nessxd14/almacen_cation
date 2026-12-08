@@ -3,7 +3,7 @@ import { Warehouse } from "lucide-react";
 import { Boton, Rotulo } from "./ui";
 import { plural } from "../lib/gemelo";
 
-export default function BarraAlmacenes({ almacenes, zonaId, porUbicar, esAdmin, ocupado, onElegir, onCrear, onPorUbicar }) {
+export default function BarraAlmacenes({ almacenes, zonaId, porUbicar, avance, enPedido, esAdmin, ocupado, onElegir, onCrear, onPorUbicar }) {
   const [creando, setCreando] = useState(false);
   const [nombre, setNombre] = useState("");
   const cerrar = () => { setCreando(false); setNombre(""); };
@@ -30,6 +30,10 @@ export default function BarraAlmacenes({ almacenes, zonaId, porUbicar, esAdmin, 
                 <span>{a.codigo}</span>
                 <span className="text-[11px] font-medium opacity-75">{plural(a.muebles, "mueble", "muebles")}</span>
               </span>
+              {enPedido?.get(a.id) > 0 && (
+                <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-violet-600 px-1 text-[11px] font-bold text-white"
+                  title={`${plural(enPedido.get(a.id), "línea", "líneas")} del pedido`}>{enPedido.get(a.id)}</span>
+              )}
               {a.estado === "borrado_pendiente" && (
                 <span className="gemelo-punto !static" title="Borrado pendiente de aprobación" />
               )}
@@ -48,8 +52,14 @@ export default function BarraAlmacenes({ almacenes, zonaId, porUbicar, esAdmin, 
         )}
       </div>
       <button type="button" onClick={onPorUbicar}
-        className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-orange-50 px-3 text-xs font-semibold text-orange-800 hover:bg-orange-100">
-        Por ubicar: {plural(porUbicar, "caja", "cajas")}
+        className="flex min-h-11 min-w-52 flex-col justify-center gap-1 rounded-xl border border-orange-200 bg-orange-50 px-3 py-1.5 text-left hover:border-orange-400">
+        {avance && <span className="text-xs font-bold text-orange-900">Reordenamiento · {avance.porcentaje}% ubicado</span>}
+        <span className="text-xs font-semibold text-orange-800">Por ubicar: {plural(porUbicar, "caja", "cajas")}</span>
+        {avance && (
+          <span className="block h-1.5 w-full overflow-hidden rounded-full bg-orange-100">
+            <span className="block h-full rounded-full bg-orange-500 transition-all" style={{ width: `${avance.porcentaje}%` }} />
+          </span>
+        )}
       </button>
     </nav>
   );
