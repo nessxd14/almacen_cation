@@ -192,10 +192,13 @@ export default function GemeloDigitalApp() {
     setSeleccion({ ubicacionId: ranura.ubicacion_id, productoId: elegida.producto_id });
   };
 
-  async function colocar(producto, cantidadBase) {
+  async function colocar(producto, cantidadBase, origenId) {
     const { destino } = dialogoColocar;
     const { ok } = await ejecutar("gemelo_colocar",
-      { p_producto_id: producto.producto_id, p_ubicacion_destino: destino.ubicacionId, p_cantidad_base: cantidadBase },
+      {
+        p_producto_id: producto.producto_id, p_ubicacion_destino: destino.ubicacionId, p_cantidad_base: cantidadBase,
+        ...(origenId != null && cantidadBase > 0 ? { p_origen: origenId } : {}),
+      },
       `Ubicación asignada: ${producto.nombre} → ${destino.etiqueta}`);
     if (ok) {
       setDialogoColocar(null);

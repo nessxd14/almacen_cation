@@ -4,7 +4,10 @@ import CatalogDialog from "../CatalogDialog";
 import ImagenProducto from "../ImagenProducto";
 import { Boton, Rotulo } from "./ui";
 import { buscarProductos } from "../lib/operaciones";
-import { cantidad, conUnidad, nombreUnidad, rpc } from "../lib/gemelo";
+import { compararUbicaciones, etiquetaUbicacion } from "../lib/ubicacionTexto";
+import { cantidad, conUnidad, nombreUnidad, plural, rpc } from "../lib/gemelo";
+
+const LIMITE = 100;
 
 function Fila({ producto, onElegir }) {
   const contenido = (
@@ -27,53 +30,85 @@ function Fila({ producto, onElegir }) {
   );
 }
 
-// destino = { ubicacionId, etiqueta }. Sin destino es el modo "explorar Por ubicar":
+// Lugares desde los que se puede traer un producto. origenId null = Por ubicar.
+const origenesDe = (lugares) => (lugares || [])
+  .filter((l) => l.tipo !== "ranura" && Number(l.cantidad_base) > 0)
+  .sort((a, b) => Number(b.tipo === "por_ubicar") - Number(a.tipo === "por_ubicar") || compararUbicaciones(a, b))
+  .map((l) => ({
+    origenId: l.tipo === "por_ubicar" ? null : l.ubicacion_id,
+    etiqueta: l.tipo === "por_ubicar" ? "Por ubicar" : etiquetaUbicacion(l),
+    saldo: Number(l.cantidad_base),
+  }));
+
+const saldoEn = (producto, origenId) => producto?.origenes?.find((o) => o.origenId === origenId)?.saldo ?? 0;
+
+// destino = { ubicacionId, etiqueta }. Sin destino es el modo "explorar":
 // al elegir un producto se pasa a señalar la ranura en el plano.
 export default function DialogoColocar({ destino, inicial, puedeOperar, ocupado, onCerrar, onElegirRanura, onColocar }) {
   const [texto, setTexto] = useState("");
-  const [lista, setLista] = useState({ texto: null, porUbicar: [], otros: [], error: "" });
+  const [desde, setDesde] = useState(null); // origen que se está explorando
+  const [antiguas, setAntiguas] = useState([]);
+  const [lista, setLista] = useState({ clave: null, enOrigen: [], otros: [], error: "" });
   const [elegido, setElegido] = useState(inicial || null);
-  const [valor, setValor] = useState(inicial ? String(Math.max(0, Number(inicial.cantidad_base))) : "");
-  const [soloAsignar, setSoloAsignar] = useState(inicial ? !(Number(inicial.cantidad_base) > 0) : false);
+  const [origenId, setOrigenId] = useState(inicial?.origenId ?? null);
+  const [valor, setValor] = useState(inicial ? String(saldoEn(inicial, inicial.origenId)) : "");
+  const [soloAsignar, setSoloAsignar] = useState(inicial ? !(saldoEn(inicial, inicial.origenId) > 0) : false);
+  const clave = `${desde ?? ""}|${texto}`;
+
+  useEffect(() => {
+    let vigente = true;
+    rpc("gemelo_origenes")
+      .then((filas) => { if (vigente) setAntiguas((filas || []).filter((o) => !o.es_por_ubicar).sort(compararUbicaciones)); })
+      .catch(() => {}); // Sin la lista, queda disponible Por ubicar.
+    return () => { vigente = false; };
+  }, []);
 
   useEffect(() => {
     let vigente = true;
     const t = setTimeout(async () => {
       try {
-        const porUbicar = await rpc("gemelo_por_ubicar", { p_texto: texto.trim() || null, p_limit: 30 });
+        const enOrigen = await rpc("gemelo_por_ubicar", { p_texto: texto.trim() || null, p_limit: LIMITE, p_origen: desde });
         const todos = destino && texto.trim() ? await buscarProductos(texto) : [];
-        const ya = new Set((porUbicar || []).map((p) => p.producto_id));
+        const ya = new Set((enOrigen || []).map((p) => p.producto_id));
         const otros = todos.filter((p) => !ya.has(p.id)).map((p) => ({ ...p, producto_id: p.id, cantidad_base: null }));
-        if (vigente) setLista({ texto, porUbicar: porUbicar || [], otros, error: "" });
+        if (vigente) setLista({ clave: `${desde ?? ""}|${texto}`, enOrigen: enOrigen || [], otros, error: "" });
       } catch (e) {
-        if (vigente) setLista({ texto, porUbicar: [], otros: [], error: e.message });
+        if (vigente) setLista({ clave: `${desde ?? ""}|${texto}`, enOrigen: [], otros: [], error: e.message });
       }
     }, texto ? 300 : 0);
     return () => { vigente = false; clearTimeout(t); };
-  }, [texto, destino]);
+  }, [texto, desde, destino]);
 
-  async function elegir(producto) {
-    let saldo = producto.cantidad_base;
-    if (saldo === null) {
-      try {
-        saldo = (await rpc("gemelo_producto", { p_producto_id: producto.producto_id }))?.por_ubicar_base ?? 0;
-      } catch (e) {
-        setLista((l) => ({ ...l, error: e.message }));
-        return;
-      }
-    }
-    const completo = { ...producto, cantidad_base: Number(saldo) };
-    if (!destino) { onElegirRanura(completo); return; }
-    setElegido(completo);
-    setValor(String(Math.max(0, completo.cantidad_base)));
-    setSoloAsignar(!(completo.cantidad_base > 0));
+  function tomarDe(producto, id) {
+    const saldo = saldoEn(producto, id);
+    setOrigenId(id);
+    setValor(String(saldo));
+    setSoloAsignar(!(saldo > 0));
   }
 
-  const disponible = Number(elegido?.cantidad_base || 0);
+  async function elegir(producto) {
+    let origenes;
+    try {
+      origenes = origenesDe((await rpc("gemelo_producto", { p_producto_id: producto.producto_id }))?.lugares);
+    } catch (e) {
+      setLista((l) => ({ ...l, error: e.message }));
+      return;
+    }
+    // El origen que se estaba mirando; si ahí no hay, el primero con stock.
+    const id = origenes.some((o) => o.origenId === desde) ? desde : origenes[0]?.origenId ?? null;
+    const completo = { ...producto, origenes, origenId: id };
+    if (!destino) { onElegirRanura(completo); return; }
+    setElegido(completo);
+    tomarDe(completo, id);
+  }
+
+  const disponible = saldoEn(elegido, origenId);
+  const nombreOrigen = elegido?.origenes?.find((o) => o.origenId === origenId)?.etiqueta ?? "Por ubicar";
+  const hayAntiguos = Boolean(elegido?.origenes?.some((o) => o.origenId !== null));
   const traer = Number(valor);
   const valido = soloAsignar || (traer > 0 && traer <= disponible);
-  const cargando = lista.texto !== texto;
-  const titulo = destino ? `Colocar en ${destino.etiqueta}` : "Por ubicar";
+  const cargando = lista.clave !== clave;
+  const titulo = destino ? `Colocar en ${destino.etiqueta}` : desde === null ? "Por ubicar" : "Ubicaciones anteriores";
 
   return (
     <CatalogDialog onClose={onCerrar} label={titulo} className="gemelo-dialogo !w-[min(540px,calc(100vw-24px))]">
@@ -85,17 +120,30 @@ export default function DialogoColocar({ destino, inicial, puedeOperar, ocupado,
 
         {!elegido ? (
           <>
+            {antiguas.length > 0 && (
+              <label className="flex flex-col gap-1 text-[13px] font-semibold">
+                Traer desde
+                <select value={desde ?? ""} onChange={(e) => setDesde(e.target.value ? Number(e.target.value) : null)}
+                  className="h-11 rounded-lg border border-slate-300 px-2 text-sm font-normal">
+                  <option value="">Por ubicar</option>
+                  {antiguas.map((o) => (
+                    <option key={o.ubicacion_id} value={o.ubicacion_id}>{etiquetaUbicacion(o)} ({plural(o.productos, "producto", "productos")})</option>
+                  ))}
+                </select>
+              </label>
+            )}
             <input autoFocus value={texto} onChange={(e) => setTexto(e.target.value)} aria-label="Buscar producto"
-              placeholder={destino ? "Buscar en Por ubicar o en todo el catálogo…" : "Buscar en Por ubicar…"}
+              placeholder={`Buscar en ${desde === null ? "Por ubicar" : "esa ubicación"}${destino ? " o en todo el catálogo" : ""}…`}
               className="h-11 rounded-lg border border-slate-300 px-3 text-sm" />
             {!destino && puedeOperar && <p className="text-xs text-slate-500">Elige un producto y después toca la ranura donde va.</p>}
             {lista.error && <p role="alert" className="text-xs text-red-700">{lista.error}</p>}
             <div className="flex max-h-[55vh] min-h-40 flex-col gap-3 overflow-auto">
               {cargando && <p role="status" className="text-[13px] text-slate-500">Buscando…</p>}
-              {!cargando && lista.porUbicar.length === 0 && lista.otros.length === 0 && <p className="text-[13px] text-slate-500">Sin resultados.</p>}
-              {lista.porUbicar.length > 0 && (
-                <ul className="flex flex-col gap-1.5">{lista.porUbicar.map((p) => <Fila key={p.producto_id} producto={p} onElegir={puedeOperar ? elegir : null} />)}</ul>
+              {!cargando && lista.enOrigen.length === 0 && lista.otros.length === 0 && <p className="text-[13px] text-slate-500">Sin resultados.</p>}
+              {lista.enOrigen.length > 0 && (
+                <ul className="flex flex-col gap-1.5">{lista.enOrigen.map((p) => <Fila key={p.producto_id} producto={p} onElegir={puedeOperar ? elegir : null} />)}</ul>
               )}
+              {!cargando && lista.enOrigen.length === LIMITE && <p className="text-xs text-slate-500">Se muestran los primeros {LIMITE}. Escribe para encontrar el resto.</p>}
               {lista.otros.length > 0 && (
                 <div>
                   <Rotulo className="mb-1.5">Otros productos</Rotulo>
@@ -105,17 +153,28 @@ export default function DialogoColocar({ destino, inicial, puedeOperar, ocupado,
             </div>
           </>
         ) : (
-          <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (valido) onColocar(elegido, soloAsignar ? 0 : traer); }}>
+          <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (valido) onColocar(elegido, soloAsignar ? 0 : traer, origenId); }}>
             <div className="rounded-xl border border-slate-200 p-3">
               <div className="text-sm font-semibold">{elegido.nombre}</div>
-              <div className="mt-1 text-[13px] text-slate-600">En Por ubicar: {cantidad(disponible)} {nombreUnidad(elegido.unidad_base, disponible)}</div>
+              <div className="mt-1 text-[13px] text-slate-600">En {nombreOrigen}: {cantidad(disponible)} {nombreUnidad(elegido.unidad_base, disponible)}</div>
             </div>
+            {hayAntiguos && (
+              <label className="flex flex-col gap-1 text-[13px] font-semibold">
+                Traer desde
+                <select value={origenId ?? ""} onChange={(e) => tomarDe(elegido, e.target.value ? Number(e.target.value) : null)}
+                  className="h-11 rounded-lg border border-slate-300 px-2 text-sm font-normal">
+                  {elegido.origenes.map((o) => (
+                    <option key={o.origenId ?? ""} value={o.origenId ?? ""}>{o.etiqueta} ({conUnidad(o.saldo, elegido.unidad_base)})</option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label className="flex flex-col gap-1 text-[13px] font-semibold">
               Cantidad a traer
               <input type="number" inputMode="decimal" min="0" step="any" value={soloAsignar ? "0" : valor} disabled={soloAsignar}
                 onChange={(e) => setValor(e.target.value)} className="h-11 rounded-lg border border-slate-300 px-3 text-base disabled:opacity-50" />
             </label>
-            {!soloAsignar && traer > disponible && <p role="alert" className="text-xs text-red-700">No hay tanto en Por ubicar.</p>}
+            {!soloAsignar && traer > disponible && <p role="alert" className="text-xs text-red-700">No hay tanto en {nombreOrigen}.</p>}
             <label className="flex items-center gap-2 text-[13px]">
               <input type="checkbox" checked={soloAsignar} disabled={!(disponible > 0)} onChange={(e) => setSoloAsignar(e.target.checked)} />
               Solo asignar ubicación (sin mover stock)

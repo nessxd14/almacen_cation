@@ -208,6 +208,35 @@ assert.deepEqual(ficha.lugares.map((l) => [l.tipo, l.cantidad_base]), [["ranura"
 await db.query("select producto_tamano_caja(1, 'grande')");
 await falla("select producto_tamano_caja(1, 'enorme')", [], /Tamaño de caja inválido/);
 
+// Traer desde una ubicación anterior al gemelo.
+await db.exec(`
+  insert into ubicacion (id, codigo_zona, estante, nivel, compartimiento, sucursal_id) values (70, 'PLANTA BAJA', 'Estante', 'B', '2', 1);
+  insert into ubicacion (id, codigo_zona, sucursal_id, excluye_disponible) values (71, 'VENTAS DIRECTAS', 1, true);
+  insert into producto (id, nombre, sku_interno) values (3, 'TIZA', 'TIZ-1');
+  insert into presentacion values (13, 3, 1, true);
+  insert into producto_ubicacion (producto_id, ubicacion_id, es_principal) values (3, 70, true);
+  insert into kardex_transacciones (producto_id, ubicacion_id, cantidad, tipo_movimiento) values (3, 70, 8, 'ENTRADA'), (3, 71, 5, 'ENTRADA');
+`);
+const origenes = await uno("select gemelo_origenes()");
+assert.deepEqual(origenes.map((o) => [o.codigo_zona, o.es_por_ubicar, o.productos]), [["POR UBICAR", true, 1], ["PLANTA BAJA", false, 1]]);
+assert.deepEqual((await uno("select gemelo_por_ubicar(null, 30, 70)")).map((p) => [p.producto_id, p.cantidad_base]), [[3, 8]]);
+assert.deepEqual(await uno("select gemelo_por_ubicar(null, 30, 71)"), []);
+assert.deepEqual((await uno("select gemelo_producto(3)")).lugares.map((l) => [l.tipo, l.cantidad_base]), [["otra", 8]]);
+const destinoTiza = await ranura(a, 1, 1);
+await falla("select gemelo_colocar(3, $1, 1, 71)", [destinoTiza], /no se puede traer stock/);
+await falla("select gemelo_colocar(3, $1, 1, $2)", [destinoTiza, enGaraje], /no se puede traer stock/);
+await falla("select gemelo_colocar(3, $1, 9, 70)", [destinoTiza], /Stock insuficiente/);
+const totalAntes = await total();
+await db.query("select gemelo_colocar(3, $1, 3, 70)", [destinoTiza]);
+assert.deepEqual([await saldo(3, 70), await saldo(3, destinoTiza)], [5, 3]);
+assert.equal(await uno("select es_principal from producto_ubicacion where producto_id = 3 and ubicacion_id = 70"), true);
+await db.query("select gemelo_colocar(3, $1, 5, 70)", [destinoTiza]);
+assert.deepEqual([await saldo(3, 70), await saldo(3, destinoTiza)], [0, 8]);
+assert.deepEqual((await db.query("select ubicacion_id::int, es_principal from producto_ubicacion where producto_id = 3")).rows,
+  [{ ubicacion_id: destinoTiza, es_principal: true }]);
+assert.equal(await total(), totalAntes);
+await db.query("select gemelo_quitar(3, $1)", [destinoTiza]);
+
 // Quitar niveles y ranuras: solo vacíos.
 await db.query("select gemelo_colocar(1, $1, 1)", [await ranura(a, 4, 4)]);
 await falla("select gemelo_nivel_quitar($1)", [a], /El nivel superior tiene cajas/);

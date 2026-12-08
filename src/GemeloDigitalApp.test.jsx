@@ -39,7 +39,17 @@ function responder(nombre, args) {
     case 'gemelo_zona': return { ...zonas[args.p_zona_id], estado };
     case 'gemelo_buscar':
       return [{ producto_id: 9, nombre: 'TIZA BLANCA', unidad_base: 'unidad', ubicacion_id: 200, cantidad_base: 5, zona_id: 2, zona: 'GARAJE', mueble_id: 20, codigo: 'A-0-1' }];
-    case 'gemelo_producto': return { producto_id: args.p_producto_id, nombre: 'X', unidad_base: 'unidad', por_ubicar_base: 0, lugares: [] };
+    case 'gemelo_producto': return {
+        producto_id: args.p_producto_id, nombre: 'X', unidad_base: 'unidad', por_ubicar_base: 0,
+        lugares: [{ tipo: 'otra', ubicacion_id: 70, cantidad_base: 8, codigo_zona: 'PLANTA BAJA', estante: 'Estante', nivel: 'B', compartimiento: '2' }],
+      };
+    case 'gemelo_origenes':
+      return [
+        { ubicacion_id: 58, es_por_ubicar: true, codigo_zona: 'POR UBICAR', productos: 1 },
+        { ubicacion_id: 70, es_por_ubicar: false, codigo_zona: 'PLANTA BAJA', estante: 'Estante', nivel: 'B', compartimiento: '2', productos: 1 },
+      ];
+    case 'gemelo_por_ubicar':
+      return args.p_origen === 70 ? [{ producto_id: 9, nombre: 'TIZA BLANCA', sku_interno: 'SKU-9', unidad_base: 'unidad', cantidad_base: 8 }] : [];
     default: return null;
   }
 }
@@ -125,6 +135,22 @@ describe('Gemelo digital', () => {
     await pulsar('Ranura A-0-1');
     expect(llamadas('gemelo_mover')[0].args).toEqual({ p_producto_id: 7, p_origen: 100, p_destino: 200 });
     expect(document.body.textContent).not.toContain('Moviendo RESMA CARTA');
+  });
+
+  it('trae una caja desde una ubicación anterior al gemelo', async () => {
+    await montar('almacenero');
+    await pulsar('Abrir mueble A');
+    await pulsar('Ranura A-0-2');
+    await pulsar('+ Agregar caja a esta ranura');
+    const desde = document.querySelector('dialog select');
+    expect(desde.textContent).toContain('PLANTA BAJA › Estante B › 2 (1 producto)');
+    await act(async () => { desde.value = '70'; desde.dispatchEvent(new Event('change', { bubbles: true })); });
+    await esperar();
+    await pulsar([...document.querySelectorAll('dialog button')].find((b) => b.textContent.includes('TIZA BLANCA')));
+    const dialogo = document.querySelector('dialog');
+    expect(dialogo.textContent).toContain('En PLANTA BAJA › Estante B › 2: 8 unidades');
+    await pulsar(boton('Colocar en HUECO · A-0-2', dialogo));
+    expect(llamadas('gemelo_colocar')[0].args).toEqual({ p_producto_id: 9, p_ubicacion_destino: 101, p_cantidad_base: 8, p_origen: 70 });
   });
 
   it('conserva el almacén al ir del plano al mueble y volver', async () => {

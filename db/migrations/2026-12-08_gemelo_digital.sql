@@ -123,6 +123,13 @@ $$;
 revoke all on function gemelo.por_ubicar() from public, anon;
 grant execute on function gemelo.por_ubicar() to authenticated, service_role;
 
+-- De dónde se puede traer stock a una ranura: Por ubicar y las ubicaciones anteriores
+-- al gemelo. Fuera quedan las ranuras (eso es mover) y lo que no cuenta como disponible.
+create view gemelo.origen as
+select u.* from public.ubicacion u
+where u.activo and u.mueble_id is null and not u.excluye_disponible
+  and u.sucursal_id = (gemelo.por_ubicar()).sucursal_id;
+
 create function gemelo.exigir(p_roles text[], p_mensaje text)
 returns void language plpgsql stable
 set search_path = pg_catalog, public, pg_temp as $$
@@ -457,24 +464,50 @@ end $$;
 revoke all on function public.gemelo_buscar(text) from public, anon;
 grant execute on function public.gemelo_buscar(text) to authenticated, service_role;
 
-create function public.gemelo_por_ubicar(p_texto text default null, p_limit int default 30)
+-- Orígenes con stock para traer cajas. Por ubicar aparece siempre.
+create function public.gemelo_origenes()
+returns jsonb language plpgsql stable security definer
+set search_path = pg_catalog, public, pg_temp as $$
+declare v_pu public.ubicacion;
+begin
+  perform gemelo.exigir_lectura();
+  v_pu := gemelo.por_ubicar();
+  return coalesce((
+    select jsonb_agg(to_jsonb(r) order by r.es_por_ubicar desc, r.codigo_zona, r.estante, r.nivel, r.compartimiento)
+    from (
+      select o.id as ubicacion_id, o.id = v_pu.id as es_por_ubicar,
+             o.codigo_zona, o.estante, o.nivel, o.compartimiento, count(s.producto_id) as productos
+      from gemelo.origen o
+      left join public.stock_actual s on s.ubicacion_id = o.id and s.cantidad_base > 0
+      group by o.id, o.codigo_zona, o.estante, o.nivel, o.compartimiento
+      having count(s.producto_id) > 0 or o.id = v_pu.id
+    ) r), '[]'::jsonb);
+end $$;
+revoke all on function public.gemelo_origenes() from public, anon;
+grant execute on function public.gemelo_origenes() to authenticated, service_role;
+
+-- Productos con stock en Por ubicar o, con p_origen, en una ubicación anterior.
+create function public.gemelo_por_ubicar(p_texto text default null, p_limit int default 30, p_origen bigint default null)
 returns jsonb language plpgsql stable security definer
 set search_path = pg_catalog, public, pg_temp as $$
 declare
   v_texto text := btrim(coalesce(p_texto, ''));
   v_patron text;
+  v_origen bigint;
 begin
   perform gemelo.exigir_lectura();
   v_patron := '%' || replace(replace(replace(v_texto, '\', '\\'), '%', '\%'), '_', '\_') || '%';
+  v_origen := coalesce(p_origen, (gemelo.por_ubicar()).id);
 
   return coalesce((
     select jsonb_agg(to_jsonb(r) order by r.nombre)
     from (
       select p.id as producto_id, p.nombre, p.sku_interno, p.unidad_base, p.tipo,
              p.imagen_miniatura_url, s.cantidad_base
-      from public.stock_actual s
+      from gemelo.origen o
+      join public.stock_actual s on s.ubicacion_id = o.id and s.cantidad_base > 0
       join public.producto p on p.id = s.producto_id
-      where s.ubicacion_id = (gemelo.por_ubicar()).id and s.cantidad_base > 0
+      where o.id = v_origen
         and (v_texto = '' or p.nombre ilike v_patron or p.sku_interno ilike v_patron or exists (
           select 1 from public.identificador i
           join public.presentacion pr on pr.id = i.presentacion_id
@@ -483,8 +516,8 @@ begin
       limit least(greatest(coalesce(p_limit, 30), 1), 100)
     ) r), '[]'::jsonb);
 end $$;
-revoke all on function public.gemelo_por_ubicar(text, int) from public, anon;
-grant execute on function public.gemelo_por_ubicar(text, int) to authenticated, service_role;
+revoke all on function public.gemelo_por_ubicar(text, int, bigint) from public, anon;
+grant execute on function public.gemelo_por_ubicar(text, int, bigint) to authenticated, service_role;
 
 -- Ficha: dónde está un producto en Almacén Central. Incluye las ubicaciones antiguas
 -- con saldo (tipo 'otra') para que el total no quede corto mientras conviven.
@@ -539,6 +572,7 @@ declare
   v_pu public.ubicacion;
   v_origen bigint;
   v_destino record;
+  v_principal boolean;
 begin
   perform gemelo.exigir_operacion();
   if p_cantidad_base is null or not (p_cantidad_base >= 0 and p_cantidad_base < 'Infinity'::numeric) then
@@ -549,14 +583,19 @@ begin
   select * into v_destino from gemelo.ranura(p_ubicacion_destino);
 
   if p_cantidad_base > 0 then
-    if not exists (select 1 from public.ubicacion
-                   where id = v_origen and activo and sucursal_id = v_pu.sucursal_id) then
-      raise exception 'El origen no pertenece a este almacén.' using errcode = '22023';
+    if not exists (select 1 from gemelo.origen where id = v_origen) then
+      raise exception 'Desde ese origen no se puede traer stock.' using errcode = '22023';
     end if;
     perform gemelo.trasladar(p_producto_id, v_origen, p_ubicacion_destino, p_cantidad_base,
       'GEMELO ' || v_destino.zona || ' · ' || v_destino.codigo);
+    -- Una ubicación anterior que queda en cero deja de ser ubicación del producto,
+    -- y si era la principal, la ranura hereda esa marca.
+    if v_origen <> v_pu.id and gemelo.saldo(p_producto_id, v_origen) = 0 then
+      delete from public.producto_ubicacion where producto_id = p_producto_id and ubicacion_id = v_origen
+      returning es_principal into v_principal;
+    end if;
   end if;
-  perform gemelo.asignar(p_producto_id, p_ubicacion_destino);
+  perform gemelo.asignar(p_producto_id, p_ubicacion_destino, coalesce(v_principal, false));
 end $$;
 revoke all on function public.gemelo_colocar(bigint, bigint, numeric, bigint) from public, anon;
 grant execute on function public.gemelo_colocar(bigint, bigint, numeric, bigint) to authenticated, service_role;
