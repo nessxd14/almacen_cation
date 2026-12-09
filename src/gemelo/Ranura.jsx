@@ -21,10 +21,10 @@ export default function Ranura({ ranura, compacto, seleccion, moviendo, filtro, 
             moviendo={moviendo?.origen === ranura.ubicacion_id && moviendo.productoId === caja.producto_id}
             resaltada={filtro.pedido ? marca != null : resalte(caja, filtro)}
             marca={marca} edad={filtro.antiguedad ? nivelAntiguedad(caja.ultimo_conteo_en) : null}
-            onClick={() => (moviendo ? onRanura(ranura) : onCaja(ranura, caja))} />
+            onClick={(e) => (moviendo ? onRanura(ranura, e) : onCaja(ranura, caja, e))} />
         );
       })}
-      <button type="button" className="gemelo-hueco" aria-label={`Ranura ${ranura.codigo}`} onClick={() => onRanura(ranura)}>
+      <button type="button" className="gemelo-hueco" aria-label={`Ranura ${ranura.codigo}`} onClick={(e) => onRanura(ranura, e)}>
         <span className="font-semibold">{ranura.ranura}</span>
         {ranura.bloqueo_motivo
           ? <span className="gemelo-bloqueo">Bloqueada · {ranura.bloqueo_motivo}</span>

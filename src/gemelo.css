@@ -97,3 +97,12 @@ dialog.gemelo-dialogo::backdrop { animation: gemelo-fundido .25s ease both; }
 .gemelo-deslizar { animation: gemelo-deslizar .3s cubic-bezier(.2,.8,.2,1) both; }
 @keyframes gemelo-barrido { 0%,100% { top: 26px; } 50% { top: 210px; } }
 @keyframes gemelo-deslizar { from { opacity: 0; transform: translateX(32px); } to { opacity: 1; transform: none; } }
+
+/* ── ventana flotante de caja y de ranura ── */
+.gemelo-velo { position: fixed; inset: 0; z-index: 45; border: 0; background: rgba(15,27,45,.08); cursor: default; }
+.gemelo-ventana { position: fixed; z-index: 46; width: 340px; max-width: calc(100vw - 24px); max-height: calc(100vh - 24px); overflow: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 18px; background: #fff; box-shadow: 0 24px 60px rgba(15,27,45,.3); }
+.gemelo-zoom { animation: gemelo-zoom .42s cubic-bezier(.2,1.2,.35,1) both; }
+.gemelo-carton-grande { position: relative; flex: none; display: flex; align-items: center; justify-content: center; height: 118px; border: 1px solid #a97f4c; border-radius: 12px; background: linear-gradient(180deg,#e4c499,#cfa672); box-shadow: inset 0 5px 0 rgba(255,255,255,.28); }
+.gemelo-carton-grande::before { content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 10%; transform: translateX(-50%); background: rgba(255,255,255,.18); }
+.gemelo-etiqueta-grande { position: relative; max-width: 82%; padding: 8px 14px; border-top: 4px solid #2563eb; border-radius: 6px; background: #fffdf7; color: #0f1b2d; text-align: center; box-shadow: 0 1px 0 rgba(0,0,0,.1); }
+@keyframes gemelo-zoom { from { opacity: 0; transform: scale(.12); } to { opacity: 1; transform: none; } }

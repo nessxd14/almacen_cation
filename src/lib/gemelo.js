@@ -156,3 +156,23 @@ export function resalte(caja, { texto, ids, soloDesfases }) {
   if (soloDesfases) return Boolean(caja.conteo_pendiente);
   return null;
 }
+
+/* ── ventana flotante ───────────────────────────────────────────────────── */
+export const ANCHO_VENTANA = 340;
+const SEPARACION = 14;
+const MARGEN = 12;
+
+// A la derecha del elemento; si no cabe, a la izquierda; si tampoco, centrada sobre él.
+// En vertical, centrada en el elemento y dentro de la pantalla. El origen del zoom es el centro del elemento.
+export function posicionVentana(rect, { ancho = ANCHO_VENTANA, alto, vw, vh }) {
+  let left = rect.left + rect.width + SEPARACION;
+  if (left + ancho > vw - MARGEN) left = rect.left - ancho - SEPARACION;
+  if (left < MARGEN) left = Math.max(MARGEN, Math.min(vw - ancho - MARGEN, rect.left + rect.width / 2 - ancho / 2));
+  const altoUtil = Math.min(alto, vh - MARGEN * 2);
+  const top = Math.max(MARGEN, Math.min(vh - altoUtil - MARGEN, rect.top + rect.height / 2 - altoUtil / 2));
+  return {
+    left: Math.round(left),
+    top: Math.round(top),
+    origen: `${Math.round(rect.left + rect.width / 2 - left)}px ${Math.round(rect.top + rect.height / 2 - top)}px`,
+  };
+}
