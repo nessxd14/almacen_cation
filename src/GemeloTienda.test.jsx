@@ -1,0 +1,275 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import GemeloDigitalApp from './GemeloDigitalApp';
+
+const db = vi.hoisted(() => ({ rpcs: [], rol: 'admin', huecoResma: true }));
+
+const producto = (id, nombre, extra = {}) => ({
+  id, nombre, sku: `SKU-${id}`, tipo: 'producto', unidad_base: 'unidad', imagen_miniatura_url: null,
+  stock_tienda: 10, minimo: null, stock_almacen: 0, ultimo_conteo_en: null, en_camino: null, hueco: null, ...extra,
+});
+const resma = (extra) => producto(1, 'RESMA CARTA', {
+  stock_tienda: 34, minimo: 40, stock_almacen: 65, en_camino: { numero: 'TR-0007', cantidad: 15, solicitud_id: 7 }, ...extra,
+});
+const colores = producto(3, 'COLORES 12', { stock_tienda: 12, minimo: 4, ultimo_conteo_en: new Date().toISOString() });
+const libro = producto(4, 'LIBRO LECTURA', { tipo: 'libro', stock_tienda: 0, minimo: 2, stock_almacen: 8 });
+const ranura = (id, n, codigo, productos, extra = {}) => ({ id, ranura: n, codigo, bloqueo_motivo: null, bloqueo_por: null, bloqueo_en: null, productos, ...extra });
+
+function gemelo() {
+  const hueco = db.huecoResma ? { por: 'Vico', en: '2026-12-09T10:00:00Z' } : null;
+  return {
+    sucursal_id: 2, almacen_sucursal_id: 1, zona_id: 90, piso_ubicacion_id: 70,
+    muebles: [
+      {
+        id: 10, letra: 'A', nombre: 'Pared izquierda', tipo: 'pared', caras: 1, plano: { x: 2, y: 4, w: 30, h: 8 }, cara1_nota: null, cara2_nota: null,
+        lados: [{ cara: 1, niveles: [{ nivel: 0, ranuras: [ranura(1, 1, 'A-0-1', [colores]), ranura(2, 2, 'A-0-2', [resma(), libro])] }] }],
+      },
+      {
+        id: 20, letra: 'C', nombre: 'Góndola central', tipo: 'gondola', caras: 2, plano: { x: 40, y: 30, w: 24, h: 16 }, cara1_nota: null, cara2_nota: null,
+        lados: [
+          { cara: 1, niveles: [{ nivel: 0, ranuras: [ranura(11, 1, 'C1-0-1', [])] }] },
+          { cara: 2, niveles: [
+            { nivel: 0, ranuras: [ranura(21, 1, 'C2-0-1', [], { bloqueo_motivo: 'Rota' })] },
+            { nivel: 2, ranuras: [ranura(23, 3, 'C2-2-3', [resma({ hueco })])] },
+          ] },
+        ],
+      },
+    ],
+    para_reponer: [
+      ...(hueco ? [{ ...resma(), motivo: 'hueco', ranura_id: 23, mueble_id: 20, codigo: 'C2-2-3', por: 'Vico', en: hueco.en }] : []),
+      { ...libro, motivo: 'minimo', ranura_id: 2, mueble_id: 10, codigo: 'A-0-2', por: null, en: null },
+    ],
+    sin_ubicacion: [{ id: 5, nombre: 'GOMA', sku: 'GOM-1', tipo: 'producto', unidad_base: 'unidad', stock_tienda: 9 }],
+  };
+}
+
+function responder(nombre) {
+  switch (nombre) {
+    case 'tienda_gemelo': return gemelo();
+    case 'crear_solicitud_traslado': return 42;
+    case 'tienda_conteo_registrar': return { resultado: 'AJUSTE', sistema: 34, contado: 30, kardex_id: 9 };
+    case 'gemelo_almacenes': return { sucursal_id: 1, por_ubicar: { ubicacion_id: 58, cajas: 0 }, almacenes: [] };
+    default: return null;
+  }
+}
+
+vi.mock('./supabaseClient', () => ({
+  supabase: {
+    rpc: (nombre, args) => { db.rpcs.push({ nombre, args }); return Promise.resolve({ data: responder(nombre, args), error: null }); },
+    from: (tabla) => ({ select: () => ({ eq: (_c, id) => ({ maybeSingle: () => Promise.resolve({ data: tabla === 'solicitud_traslado' ? { numero: `TR-00${id}` } : null }) }) }) }),
+  },
+}));
+vi.mock('./lib/useAuth', () => ({ useUsuarioActual: () => ({ id: 'u1', nombre: 'Rita', rol: db.rol }) }));
+
+let contenedor, root;
+const esperar = (ms = 0) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+async function montar(rol = 'admin') {
+  db.rol = rol;
+  await act(async () => { root.render(<GemeloDigitalApp />); });
+  await esperar();
+}
+const boton = (texto, base = document.body) => [...base.querySelectorAll('button')]
+  .find((b) => b.getAttribute('aria-label') === texto || b.textContent.trim() === texto);
+async function pulsar(elemento) {
+  const destino = typeof elemento === 'string' ? boton(elemento) : elemento;
+  expect(destino, `no se encontró ${elemento}`).toBeTruthy();
+  await act(async () => { destino.click(); });
+  await esperar();
+}
+async function escribir(input, valor) {
+  const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+  await act(async () => { set.call(input, valor); input.dispatchEvent(new Event('input', { bubbles: true })); });
+}
+const llamadas = (nombre) => db.rpcs.filter((r) => r.nombre === nombre);
+const fichas = (nombre) => [...document.querySelectorAll('.gemelo-ficha')].filter((b) => b.getAttribute('aria-label').startsWith(nombre));
+const rect = (left, top, width, height) => () => ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top });
+const panel = () => document.querySelector('aside[aria-label="Detalle"]');
+
+beforeEach(() => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  db.rpcs = []; db.huecoResma = true;
+  window.localStorage.setItem('gemelo.sucursal', 'tienda');
+  window.happyDOM.setViewport({ width: 1400, height: 900 });
+  contenedor = document.createElement('div');
+  document.body.appendChild(contenedor);
+  root = createRoot(contenedor);
+});
+afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ''; window.localStorage.clear(); vi.restoreAllMocks(); });
+
+describe('Gemelo de la Tienda', () => {
+  it('el selector de sucursal cambia de vista y se recuerda', async () => {
+    window.localStorage.setItem('gemelo.sucursal', 'almacen');
+    await montar();
+    expect(document.body.textContent).toContain('Gemelo digital · Almacén');
+    expect(boton('Almacén Central').getAttribute('aria-pressed')).toBe('true');
+    await pulsar('Tienda');
+    expect(document.body.textContent).toContain('Gemelo digital · Tienda');
+    expect(document.body.textContent).toContain('Mapa de exhibición · el stock de tienda es uno solo');
+    expect(window.localStorage.getItem('gemelo.sucursal')).toBe('tienda');
+    expect(llamadas('tienda_gemelo')).toHaveLength(1);
+  });
+
+  it('en el celular manda al Seller', async () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation((q) => ({ matches: q === '(max-width: 767px)', addEventListener() {}, removeEventListener() {} }));
+    await montar();
+    expect(document.body.textContent).toContain('Para la tienda usa el Seller en modo tienda.');
+    expect(llamadas('tienda_gemelo')).toHaveLength(0);
+  });
+
+  it('resume exhibidos, para reponer y sin ubicación, con los huecos primero', async () => {
+    await montar();
+    const resumen = document.querySelector('[aria-label="Resumen de la tienda"]').textContent;
+    expect(resumen).toContain('3 exhibidos');
+    expect(resumen).toContain('2 para reponer');
+    expect(resumen).toContain('1 sin ubicación');
+    expect(boton('Huecos (1)')).toBeTruthy();
+    const filas = [...document.querySelectorAll('section[aria-label="Para reponer"] li')].map((li) => li.textContent);
+    expect(filas[0]).toContain('C2-2-3');
+    expect(filas[0]).toContain('Se acaba · marcó Vico');
+    expect(filas[1]).toContain('Bajo el mínimo (2)');
+    expect(document.querySelector('section[aria-label="Sin ubicación en tienda"]').textContent).toContain('GOMA');
+  });
+
+  it('cada ficha lleva el total de la tienda, en rojo bajo el mínimo y naranja con hueco; códigos por cara', async () => {
+    await montar();
+    await pulsar('Abrir Pared izquierda');
+    const [enA] = fichas('RESMA CARTA');
+    expect(enA.querySelector('.gemelo-ficha-total').textContent).toBe('34 u');
+    expect(enA.classList.contains('is-bajo')).toBe(true);
+    expect(enA.classList.contains('is-hueco')).toBe(false);
+    expect(fichas('COLORES 12')[0].classList.contains('is-bajo')).toBe(false);
+    expect(boton('Ranura A-0-2')).toBeTruthy();
+    expect(document.body.textContent).toContain('Abajo');
+
+    await pulsar('Volver al plano');
+    await pulsar('Abrir Góndola central');
+    expect(document.body.textContent).toContain('Cara 1 · hacia la entrada');
+    await pulsar('Cara 2');
+    expect(document.querySelector('.gemelo-girar')).toBeTruthy();
+    expect(document.body.textContent).toContain('Cara 2 · hacia la pared');
+    const [enC] = fichas('RESMA CARTA');
+    expect(enC.querySelector('.gemelo-ficha-total').textContent).toBe('34 u');
+    expect(enC.classList.contains('is-hueco')).toBe(true);
+    expect(enC.textContent).toContain('Se acaba');
+    expect(boton('Ranura C2-2-3')).toBeTruthy();
+  });
+
+  it('al abrir un mueble el zoom sale desde su bloque del plano', async () => {
+    await montar();
+    document.querySelector('.gemelo-plano').getBoundingClientRect = rect(0, 0, 1000, 540);
+    const bloque = boton('Abrir Góndola central');
+    bloque.getBoundingClientRect = rect(400, 162, 240, 86);
+    await pulsar(bloque);
+    expect(document.querySelector('section[aria-label="Mueble C"]').style.transformOrigin).toBe('52.0% 38.0%');
+  });
+
+  it('el panel del producto muestra hueco, en camino y dónde se exhibe', async () => {
+    await montar('reponedor');
+    await pulsar('Abrir Góndola central');
+    await pulsar('Cara 2');
+    await pulsar(fichas('RESMA CARTA')[0]);
+    const texto = panel().textContent;
+    expect(texto).toContain('Stock en tienda');
+    expect(texto).toContain('Bajo el mínimo');
+    expect(texto).toContain('Se está acabando aquí · lo marcó Vico');
+    expect(texto).toContain('traslado TR-0007');
+    expect(texto).toContain('En almacén: 65 unidades');
+    expect([...panel().querySelectorAll('button.gemelo-numero')].map((b) => b.textContent)).toEqual(['A-0-2', 'C2-2-3']);
+    // También abre la ventana flotante del producto.
+    expect(document.querySelector('[role="dialog"][aria-label="RESMA CARTA en C2-2-3"]')).toBeTruthy();
+  });
+
+  it('el vendedor marca huecos pero no los quita ni cambia lo exhibido', async () => {
+    db.huecoResma = false;
+    await montar('vendedor');
+    await pulsar('Abrir Pared izquierda');
+    await pulsar(fichas('RESMA CARTA')[0]);
+    expect(boton('Pedir reposición al almacén', panel())).toBeUndefined();
+    expect(boton('Mover', panel())).toBeUndefined();
+    await pulsar(boton('Se está acabando aquí', panel()));
+    expect(llamadas('tienda_marcar_hueco')[0].args).toEqual({ p_producto_id: 1, p_ranura_id: 2 });
+    expect(boton('Modo edición')).toBeUndefined();
+  });
+
+  it('el reponedor quita el aviso y saca un producto sin tocar el stock', async () => {
+    await montar('reponedor');
+    await pulsar('Abrir Góndola central');
+    await pulsar('Cara 2');
+    await pulsar(fichas('RESMA CARTA')[0]);
+    await pulsar(boton('Ya lo repuse · quitar aviso', panel()));
+    expect(llamadas('tienda_quitar_hueco')[0].args).toEqual({ p_producto_id: 1, p_ranura_id: 23 });
+
+    await pulsar(boton('Quitar', panel()));
+    await pulsar(boton('Quitar de aquí', document.querySelector('dialog')));
+    expect(llamadas('tienda_quitar_exhibicion')[0].args).toEqual({ p_producto_id: 1, p_ranura_id: 23 });
+    expect(document.body.textContent).toContain('Ya no se exhibe aquí · el stock de tienda no cambia');
+  });
+
+  it('pide la reposición con la solicitud de traslado normal y la cantidad sugerida', async () => {
+    await montar('reponedor');
+    await pulsar('Abrir Pared izquierda');
+    await pulsar(fichas('RESMA CARTA')[0]);
+    await pulsar(boton('Pedir reposición al almacén', panel()));
+    const dialogo = document.querySelector('dialog');
+    const input = dialogo.querySelector('input[type="number"]');
+    expect(input.value).toBe('46'); // 2 × 40 − 34
+    expect(input.max).toBe('65');
+    expect(dialogo.textContent).toContain('doble del mínimo (80)');
+    await escribir(input, '70');
+    expect(boton('Solicitar traslado', dialogo).disabled).toBe(true);
+    await escribir(input, '50');
+    await pulsar(boton('Solicitar traslado', dialogo));
+    expect(llamadas('crear_solicitud_traslado')[0].args).toEqual({
+      p_motivo: 'REPOSICION', p_lineas: [{ producto_id: 1, cantidad_base: 50 }], p_usuario: 'Rita',
+      p_sucursal_origen_id: 1, p_sucursal_destino_id: 2, p_nota: 'Reposición pedida desde el gemelo de la tienda',
+    });
+    await esperar();
+    expect(document.body.textContent).toContain('Solicitud de traslado TR-0042 enviada al almacén');
+  });
+
+  it('el conteo en tienda manda lo contado y el saldo que se vio', async () => {
+    await montar('reponedor');
+    await pulsar('Abrir Pared izquierda');
+    await pulsar(fichas('RESMA CARTA')[0]);
+    await pulsar(boton('Conteo', panel()));
+    const dialogo = document.querySelector('dialog');
+    await escribir(dialogo.querySelector('input'), '30');
+    await pulsar(boton('Registrar conteo', dialogo));
+    expect(llamadas('tienda_conteo_registrar')[0].args).toEqual({ p_producto_id: 1, p_contado_base: 30, p_saldo_esperado: 34 });
+    expect(document.body.textContent).toContain('ajuste de −4 en el Kardex');
+  });
+
+  it('exhibe un producto sin ubicación tocando la ranura destino', async () => {
+    await montar('reponedor');
+    const fila = [...document.querySelectorAll('section[aria-label="Sin ubicación en tienda"] li')].find((li) => li.textContent.includes('GOMA'));
+    await pulsar(boton('Exhibir', fila));
+    expect(document.body.textContent).toContain('Exhibiendo GOMA — abre un mueble y toca la ranura donde va.');
+    await pulsar('Abrir Góndola central');
+    await pulsar('Ranura C1-0-1');
+    expect(llamadas('tienda_exhibir')[0].args).toEqual({ p_producto_id: 5, p_ranura_id: 11 });
+  });
+
+  it('busca «¿Dónde está…?» y resalta el mueble', async () => {
+    await montar('vendedor');
+    await escribir(document.querySelector('input[aria-label="¿Dónde está…?"]'), 'colores');
+    expect(boton('Abrir Pared izquierda').classList.contains('is-hallado')).toBe(true);
+    expect(boton('Abrir Góndola central').classList.contains('is-atenuado')).toBe(true);
+    const resultado = [...document.querySelectorAll('header li button')].find((b) => b.textContent.includes('COLORES 12'));
+    expect(resultado.textContent).toContain('A-0-1');
+  });
+
+  it('en modo edición arrastrar un mueble guarda su lugar en el plano, encajado de 2 en 2', async () => {
+    await montar('admin');
+    await pulsar('Modo edición');
+    document.querySelector('.gemelo-plano').getBoundingClientRect = rect(0, 0, 1000, 500);
+    const bloque = boton('Mover Góndola central');
+    const evento = (tipo, x, y) => new PointerEvent(tipo, { bubbles: true, clientX: x, clientY: y, pointerId: 1 });
+    await act(async () => { bloque.dispatchEvent(evento('pointerdown', 500, 200)); });
+    await act(async () => { bloque.dispatchEvent(evento('pointermove', 613, 241)); });
+    await act(async () => { bloque.dispatchEvent(evento('pointerup', 613, 241)); });
+    await esperar();
+    expect(llamadas('tienda_mueble_plano')[0].args).toEqual({ p_mueble_id: 20, p_plano: { x: 52, y: 38, w: 24, h: 16 } });
+  });
+});

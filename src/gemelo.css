@@ -106,3 +106,45 @@ dialog.gemelo-dialogo::backdrop { animation: gemelo-fundido .25s ease both; }
 .gemelo-carton-grande::before { content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 10%; transform: translateX(-50%); background: rgba(255,255,255,.18); }
 .gemelo-etiqueta-grande { position: relative; max-width: 82%; padding: 8px 14px; border-top: 4px solid #2563eb; border-radius: 6px; background: #fffdf7; color: #0f1b2d; text-align: center; box-shadow: 0 1px 0 rgba(0,0,0,.1); }
 @keyframes gemelo-zoom { from { opacity: 0; transform: scale(.12); } to { opacity: 1; transform: none; } }
+
+/* ── tienda: selector, plano, fichas y caras ── */
+.gemelo-segmento { display: inline-flex; gap: 2px; padding: 3px; border-radius: 12px; background: #e3ebf6; }
+.gemelo .gemelo-segmento button { min-height: 36px; padding: 0 12px; border-radius: 9px; font-size: 13px; font-weight: 600; color: #475569; transition: background .2s, color .2s; }
+.gemelo .gemelo-segmento button.is-activo { background: #fff; color: #0f1b2d; box-shadow: 0 1px 4px rgba(15,27,45,.15); }
+.gemelo-plano { position: relative; height: 540px; overflow: hidden; border: 2px solid #cbd5e1; border-radius: 16px; background-color: #f8fafc; background-image: linear-gradient(#e2e8f0 1px, transparent 1px), linear-gradient(90deg, #e2e8f0 1px, transparent 1px); background-size: 28px 28px; }
+.gemelo-plano.is-editando { border-style: dashed; border-color: #2563eb; }
+.gemelo-plano-caja { position: absolute; left: 2%; top: 64%; width: 18%; height: 20%; display: flex; align-items: center; justify-content: center; border: 2px dashed #94a3b8; border-radius: 12px; background: rgba(148,163,184,.12); font-size: 13px; font-weight: 700; color: #475569; }
+.gemelo-plano-entrada { position: absolute; left: 76%; bottom: 0; width: 18%; height: 8px; border-radius: 6px 6px 0 0; background: #2563eb; }
+.gemelo-plano-entrada-texto { position: absolute; left: 76%; bottom: 12px; width: 18%; text-align: center; font-size: 12px; font-weight: 700; color: #1d4ed8; }
+.gemelo .gemelo-bloque { position: absolute; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; overflow: hidden; padding: 6px 10px; border: 2px solid #8fa3bf; border-radius: 10px; background: #fff; color: #0f1b2d; text-align: left; box-shadow: 0 4px 12px rgba(15,27,45,.08); animation: gemelo-subir .45s cubic-bezier(.2,.9,.3,1) backwards; transition: box-shadow .2s, border-color .2s, opacity .25s, transform .2s; touch-action: none; }
+.gemelo .gemelo-bloque:hover { border-color: #2563eb; transform: translateY(-2px); box-shadow: 0 12px 26px rgba(37,99,235,.18); }
+.gemelo .gemelo-bloque.is-hallado { border-color: #f59e0b; animation: gemelo-subir .45s backwards, gemelo-brillo 1.2s ease-in-out infinite; }
+.gemelo .gemelo-bloque.is-atenuado { opacity: .35; }
+.gemelo .gemelo-bloque.is-arrastrando { z-index: 3; border-color: #2563eb; box-shadow: 0 18px 36px rgba(37,99,235,.3); transform: none; transition: none; }
+.gemelo .is-editando .gemelo-bloque { cursor: grab; }
+.gemelo-bloque-eje { position: absolute; left: 6px; right: 6px; top: 50%; border-top: 1px dashed #cbd5e1; pointer-events: none; }
+.gemelo-bloque-esquina { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; border-radius: 6px 0 8px 0; background: #2563eb; cursor: nwse-resize; touch-action: none; }
+.gemelo-insignia { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: #ea580c; color: #fff; font-size: 11px; font-weight: 700; }
+.gemelo .gemelo-ranura-tienda { min-height: 122px; justify-content: flex-start; flex-direction: column; align-items: stretch; padding-bottom: 4px; }
+.gemelo .gemelo-ranura-tienda .gemelo-hueco { min-height: 28px; }
+.gemelo .gemelo-ficha { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; min-height: 0; padding: 6px 8px 6px 11px; border: 1px solid #dbe4f1; border-radius: 10px; background: #fff; text-align: left; box-shadow: 0 2px 6px rgba(15,27,45,.06); animation: gemelo-caer .55s cubic-bezier(.3,1.35,.5,1) backwards; transition: transform .18s, opacity .25s, filter .25s, box-shadow .2s; }
+.gemelo .gemelo-ficha:hover { transform: translateY(-2px); }
+.gemelo-ficha-franja { position: absolute; left: 0; top: 0; bottom: 0; width: 5px; border-radius: 10px 0 0 10px; }
+.gemelo-ficha-nombre { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 11px; font-weight: 600; line-height: 1.25; color: #0f1b2d; }
+.gemelo-ficha-total { padding: 1px 7px; border-radius: 7px; background: #e8effa; color: #1e3a8a; font-family: "Space Grotesk", Inter, system-ui, sans-serif; font-size: 12px; font-weight: 700; }
+.gemelo .gemelo-ficha.is-bajo .gemelo-ficha-total { background: #fee2e2; color: #991b1b; }
+.gemelo .gemelo-ficha.is-hueco { border: 2px dashed #ea580c; background: #fff7ed; }
+.gemelo-ficha-aviso { position: absolute; top: -8px; right: -4px; padding: 1px 7px; border-radius: 999px; background: #ea580c; color: #fff; font-size: 10px; font-weight: 700; animation: gemelo-parpadeo 1.6s infinite; }
+.gemelo .gemelo-ficha.is-seleccionada { z-index: 2; animation: gemelo-caer .55s backwards, gemelo-anillo 1.4s ease-in-out infinite; }
+.gemelo .gemelo-ficha.is-hallada { animation: gemelo-caer .55s backwards, gemelo-brillo 1.2s ease-in-out infinite; }
+.gemelo .gemelo-ficha.is-atenuada { opacity: .25; filter: grayscale(.85); }
+.gemelo .gemelo-ficha.is-moviendo { animation: gemelo-balanceo .6s ease-in-out infinite; outline: 2px dashed #2563eb; outline-offset: 2px; }
+.gemelo .gemelo-ficha.is-edad:not(.is-seleccionada) { box-shadow: 0 0 0 3px var(--edad); }
+.gemelo .gemelo-ficha.is-edad-reciente { --edad: #16a34a; }
+.gemelo .gemelo-ficha.is-edad-media { --edad: #f59e0b; }
+.gemelo .gemelo-ficha.is-edad-vieja { --edad: #dc2626; }
+.gemelo-girar { perspective: 1400px; }
+.gemelo-girar > * { animation: gemelo-girar .55s cubic-bezier(.2,.9,.3,1) both; transform-origin: 50% 50%; }
+.gemelo-ficha-grande { padding: 10px 12px; border-top: 4px solid #2563eb; border-radius: 12px; background: #f8fafc; }
+.gemelo-ficha-grande.is-hueco { outline: 2px dashed #ea580c; outline-offset: -2px; background: #fff7ed; }
+@keyframes gemelo-girar { from { opacity: .2; transform: rotateY(80deg); } to { opacity: 1; transform: rotateY(0); } }

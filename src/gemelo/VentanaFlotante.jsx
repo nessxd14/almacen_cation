@@ -28,7 +28,7 @@ const Cerrar = ({ onCerrar }) => (
 );
 
 // Capa transparente + ventana fija junto al elemento tocado, que crece desde él.
-function Ventana({ rect, disparador, etiqueta, onCerrar, children }) {
+export function Ventana({ rect, disparador, etiqueta, onCerrar, children }) {
   const ventana = useRef(null);
   const [alto, setAlto] = useState(430);
   const [animar] = useState(() => !sinMovimiento());
