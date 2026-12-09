@@ -11,6 +11,7 @@ import GemeloCelular from "./gemelo/GemeloCelular";
 import { BannerPedido, LineasPedido, ModalPedidos } from "./gemelo/Pedido";
 import { useModoGemelo } from "./gemelo/useModoGemelo";
 import { PanelCaja, PanelRanura, ResumenMueble, ResumenZona } from "./gemelo/PanelDetalle";
+import { VentanaCaja, VentanaRanura } from "./gemelo/VentanaFlotante";
 import { Aviso, Boton, Confirmar, Rotulo } from "./gemelo/ui";
 import { usePantallaCompleta } from "./gemelo/usePantallaCompleta";
 import { useUsuarioActual } from "./lib/useAuth";
@@ -55,6 +56,7 @@ function Gemelo({ tablet, onCelular }) {
   const [vista, setVista] = useState(null); // id del mueble abierto; null = plano
   const [origenZoom, setOrigenZoom] = useState("50% 40%");
   const [seleccion, setSeleccion] = useState(null); // { ubicacionId, productoId|null }
+  const [ventana, setVentana] = useState(null); // { ubicacionId, productoId|null, rect, disparador }
   const [moviendo, setMoviendo] = useState(null);
   const [colocando, setColocando] = useState(null); // producto elegido en Por ubicar, falta la ranura
   const [dialogoColocar, setDialogoColocar] = useState(null);
@@ -257,9 +259,22 @@ function Gemelo({ tablet, onCelular }) {
     }
   }
 
-  async function tocarRanura(ranura) {
+  // La ventana flotante sale del elemento tocado; nunca mientras se mueve o coloca una caja.
+  function abrirVentana(elegida, e, celda) {
+    const disparador = e?.currentTarget;
+    if (!disparador?.getBoundingClientRect) return;
+    const rect = (celda ? disparador.closest(celda) || disparador : disparador).getBoundingClientRect();
+    setVentana({ ...elegida, rect, disparador });
+  }
+
+  async function tocarRanura(ranura, e) {
     const etiqueta = completo(zonaLista.codigo, ranura.codigo);
-    if (!moviendo && !colocando) { seleccionar({ ubicacionId: ranura.ubicacion_id, productoId: null }); return; }
+    if (!moviendo && !colocando) {
+      const elegida = { ubicacionId: ranura.ubicacion_id, productoId: null };
+      seleccionar(elegida);
+      abrirVentana(elegida, e, ".gemelo-ranura");
+      return;
+    }
     if (moviendo && ranura.ubicacion_id === moviendo.origen) { setMoviendo(null); return; }
     if (ranura.bloqueo_motivo) { avisar(`Ranura bloqueada: ${ranura.bloqueo_motivo}`, "error"); return; }
     if (colocando) {
@@ -274,10 +289,22 @@ function Gemelo({ tablet, onCelular }) {
     if (ok || cambio) setMoviendo(null);
   }
 
-  const tocarCaja = (ranura, elegida) => {
+  const tocarCaja = (ranura, elegida, e) => {
     if (colocando) { tocarRanura(ranura); return; }
-    seleccionar({ ubicacionId: ranura.ubicacion_id, productoId: elegida.producto_id });
+    const nueva = { ubicacionId: ranura.ubicacion_id, productoId: elegida.producto_id };
+    seleccionar(nueva);
+    abrirVentana(nueva, e);
   };
+
+  function empezarMover() {
+    setColocando(null);
+    setCajon(false);
+    setVentana(null);
+    setMoviendo({
+      productoId: caja.producto_id, nombre: caja.nombre, origen: hallado.ranura.ubicacion_id,
+      saldo: Number(caja.cantidad_base), etiqueta: completo(zonaLista.codigo, hallado.ranura.codigo),
+    });
+  }
 
   async function colocarEn(destino, producto, cantidadBase, origenId) {
     const { ok } = await ejecutar("gemelo_colocar",
@@ -387,6 +414,9 @@ function Gemelo({ tablet, onCelular }) {
   }
 
   const enMovimiento = moviendo || colocando;
+  const ventanaVisible = ventana && hallado && !enMovimiento && ventana.ubicacionId === seleccion.ubicacionId
+    && ventana.productoId === seleccion.productoId && (ventana.productoId == null || caja) ? ventana : null;
+  const cerrarVentana = () => setVentana(null);
   const porUbicar = avance?.cajas_por_ubicar ?? resumen.por_ubicar.cajas;
   const rotuloCajon = pedido ? `Ver ${nombreDocumento(pedido)}` : mueble ? "Resumen del mueble" : `Resumen de ${zonaLista?.codigo ?? "almacén"}`;
 
@@ -401,15 +431,7 @@ function Gemelo({ tablet, onCelular }) {
           onTamano={(tamano) => ejecutar("producto_tamano_caja", { p_producto_id: caja.producto_id, p_tamano: tamano })}
           onPrincipal={() => ejecutar("gemelo_marcar_principal",
             { p_producto_id: caja.producto_id, p_ubicacion_id: hallado.ranura.ubicacion_id }, "Ubicación principal actualizada")}
-          onContar={contar} onQuitar={quitar}
-          onMover={() => {
-            setColocando(null);
-            setCajon(false);
-            setMoviendo({
-              productoId: caja.producto_id, nombre: caja.nombre, origen: hallado.ranura.ubicacion_id,
-              saldo: Number(caja.cantidad_base), etiqueta: completo(zonaLista.codigo, hallado.ranura.codigo),
-            });
-          }} />
+          onContar={contar} onQuitar={quitar} onMover={empezarMover} />
       ) : hallado ? (
         <PanelRanura ranura={hallado.ranura} version={version} puedeOperar={puedeOperar} esAdmin={esAdmin} ocupado={ocupado}
           onCaja={tocarCaja} onCerrar={() => { setSeleccion(null); setCajon(false); }}
@@ -587,6 +609,20 @@ function Gemelo({ tablet, onCelular }) {
         </Boton>
       )}
 
+      {ventanaVisible && caja && (
+        <VentanaCaja zona={zonaLista} ranura={hallado.ranura} caja={caja} rect={ventanaVisible.rect}
+          disparador={ventanaVisible.disparador} puedeOperar={puedeOperar} onCerrar={cerrarVentana} onMover={empezarMover}
+          onFicha={() => { cerrarVentana(); setFicha({ productoId: caja.producto_id, ubicacionId: hallado.ranura.ubicacion_id }); }} />
+      )}
+      {ventanaVisible && !caja && (
+        <VentanaRanura zona={zonaLista} mueble={hallado.mueble} ranura={hallado.ranura} rect={ventanaVisible.rect}
+          disparador={ventanaVisible.disparador} puedeOperar={puedeOperar} onCerrar={cerrarVentana}
+          onCaja={(c) => { cerrarVentana(); seleccionar({ ubicacionId: hallado.ranura.ubicacion_id, productoId: c.producto_id }); }}
+          onAgregar={() => {
+            cerrarVentana();
+            setDialogoColocar({ destino: { ubicacionId: hallado.ranura.ubicacion_id, etiqueta: completo(zonaLista.codigo, hallado.ranura.codigo) } });
+          }} />
+      )}
       {dialogoColocar && (
         <DialogoColocar destino={dialogoColocar.destino} avance={avance} porUbicar={porUbicar} puedeOperar={puedeOperar}
           ocupado={ocupado} onCerrar={() => setDialogoColocar(null)} onColocar={colocar}
