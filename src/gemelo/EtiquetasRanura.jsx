@@ -23,8 +23,13 @@ function Qr({ valor }) {
 }
 
 // Se dibuja fuera de la app (portal) para que al imprimir salgan solo las hojas.
-export default function EtiquetasRanura({ zona, mueble, ubicacionId, onCerrar }) {
-  const todas = useMemo(() => ranurasDe(mueble).sort((a, b) => a.nivel - b.nivel || a.ranura - b.ranura), [mueble]);
+// La tienda pasa sus propias ranuras (con `cara` y `detalle`), su QR y su rótulo.
+export default function EtiquetasRanura({
+  zona, mueble, ubicacionId, onCerrar, ranuras: propias = null, qr = qrRanura, lugar = zona?.codigo,
+  pie = "ROARI · Gemelo digital del almacén",
+}) {
+  const todas = useMemo(() => [...(propias ?? ranurasDe(mueble))]
+    .sort((a, b) => (a.cara ?? 1) - (b.cara ?? 1) || a.nivel - b.nivel || a.ranura - b.ranura), [mueble, propias]);
   const niveles = [...new Set(todas.map((r) => r.nivel))];
   const pedida = todas.find((r) => r.ubicacion_id === ubicacionId);
   const [alcance, setAlcance] = useState(pedida ? "ranura" : "mueble");
@@ -42,7 +47,8 @@ export default function EtiquetasRanura({ zona, mueble, ubicacionId, onCerrar })
       : todas.filter((r) => r.ubicacion_id === ranuraId);
   const hojas = [];
   for (let i = 0; i < elegidas.length; i += POR_HOJA) hojas.push(elegidas.slice(i, i + POR_HOJA));
-  const columnas = Math.max(0, ...mueble.niveles.map((n) => n.ranuras.length));
+  const porNivel = todas.reduce((m, r) => m.set(`${r.cara ?? 1}:${r.nivel}`, (m.get(`${r.cara ?? 1}:${r.nivel}`) ?? 0) + 1), new Map());
+  const columnas = Math.max(0, ...porNivel.values());
   const rango = niveles.length > 1 ? `Niveles ${niveles[0]} a ${niveles.at(-1)}` : `Nivel ${niveles[0]}`;
   const opcion = "h-10 rounded-lg border border-slate-300 bg-white px-2 text-[13px]";
 
@@ -78,7 +84,7 @@ export default function EtiquetasRanura({ zona, mueble, ubicacionId, onCerrar })
           <section key={i} className="ge-hoja">
             <header className="ge-cabecera">
               <div>
-                <h1 className="gemelo-numero">Etiquetas de ranura · {zona.codigo} · Mueble {mueble.letra}</h1>
+                <h1 className="gemelo-numero">Etiquetas de ranura · {lugar} · Mueble {mueble.letra}</h1>
                 <p>{rango} · {columnas} ranuras por nivel · recortar por la línea punteada y pegar en el borde de cada ranura</p>
               </div>
               <div className="ge-numero-hoja"><b>Hoja {i + 1} de {hojas.length}</b><span>A4 · 3 × 8</span></div>
@@ -86,18 +92,18 @@ export default function EtiquetasRanura({ zona, mueble, ubicacionId, onCerrar })
             <div className="ge-grilla">
               {hoja.map((r) => (
                 <div key={r.ubicacion_id} className="ge-etiqueta">
-                  <Qr valor={qrRanura(r.ubicacion_id)} />
+                  <Qr valor={qr(r.ubicacion_id)} />
                   <div className="ge-texto">
-                    <span className="ge-almacen">{zona.codigo}</span>
+                    <span className="ge-almacen">{lugar}</span>
                     <span className="gemelo-numero ge-codigo">{r.codigo}</span>
-                    <span className="ge-detalle">Nivel {r.nivel} · Ranura {r.ranura}</span>
+                    <span className="ge-detalle">{r.detalle ?? `Nivel ${r.nivel} · Ranura ${r.ranura}`}</span>
                   </div>
                 </div>
               ))}
             </div>
             <footer className="ge-pie">
               <span>El QR abre la ranura en el gemelo digital (celular o escritorio).</span>
-              <span>ROARI · Gemelo digital del almacén</span>
+              <span>{pie}</span>
             </footer>
           </section>
         ))}

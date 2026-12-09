@@ -14,6 +14,9 @@ import { PanelCaja, PanelRanura, ResumenMueble, ResumenZona } from "./gemelo/Pan
 import { VentanaCaja, VentanaRanura } from "./gemelo/VentanaFlotante";
 import { Aviso, Boton, Confirmar, Rotulo } from "./gemelo/ui";
 import { usePantallaCompleta } from "./gemelo/usePantallaCompleta";
+import GemeloTienda from "./gemelo/tienda/GemeloTienda";
+import SelectorSucursal, { TiendaEnCelular } from "./gemelo/tienda/SelectorSucursal";
+import { guardarSucursalGemelo, leerSucursalGemelo } from "./lib/tienda";
 import { useUsuarioActual } from "./lib/useAuth";
 import {
   abreviaturaUnidad, atrasadasDe, buscarRanura, cantidad, completo, conUnidad, leerCodigo, marcasPedido, nombreDocumento,
@@ -37,12 +40,18 @@ function olvidarDocumentoPedido() {
 export default function GemeloDigitalApp() {
   const modo = useModoGemelo();
   const [celular, setCelular] = useState(false);
+  const [sucursal, setSucursal] = useState(leerSucursalGemelo);
+  const elegir = (valor) => { guardarSucursalGemelo(valor); setSucursal(valor); };
+  const selector = <SelectorSucursal valor={sucursal} onCambiar={elegir} />;
+  if (sucursal === "tienda") {
+    return modo === "celular" ? <TiendaEnCelular selector={selector} /> : <GemeloTienda tablet={modo === "tablet"} selector={selector} />;
+  }
   if (modo === "celular" || celular) return <GemeloCelular onSalir={modo === "celular" ? null : () => setCelular(false)} />;
-  return <Gemelo tablet={modo === "tablet"} onCelular={() => setCelular(true)} />;
+  return <Gemelo tablet={modo === "tablet"} onCelular={() => setCelular(true)} selector={selector} />;
 }
 
 // Sin intervalos: se lee al abrir, al elegir almacén, después de cada acción y al volver a la ventana.
-function Gemelo({ tablet, onCelular }) {
+function Gemelo({ tablet, onCelular, selector }) {
   const usuario = useUsuarioActual();
   const esAdmin = usuario?.rol === "admin";
   const esGerente = usuario?.rol === "gerente";
@@ -456,6 +465,7 @@ function Gemelo({ tablet, onCelular }) {
             <ArrowLeft size={16} aria-hidden="true" />Almacén
           </button>
         )}
+        {selector}
         <div className="flex flex-1 basis-60 items-center gap-3">
           <span className={`flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-slate-800 text-white ${pantalla.activa ? "max-sm:hidden" : ""}`}><Box size={21} aria-hidden="true" /></span>
           <div>
