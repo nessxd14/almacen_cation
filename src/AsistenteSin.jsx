@@ -6,9 +6,10 @@ import { supabase } from "./supabaseClient";
 import CatalogDialog from "./CatalogDialog";
 import ImagenProducto from "./ImagenProducto";
 import { useUsuarioActual } from "./lib/useAuth";
+import { useTrabajoEnCurso } from "./lib/trabajoEnCurso";
 import { payloadCambioTipo } from "./lib/libros";
 import {
-  ORIGENES, cargarProductoSin, descripcionCodigo, detalleXml, guardarHomologacion, lineaFactura,
+  ORIGENES, cargarProductoSin, datosDesdeFila, descripcionCodigo, detalleXml, guardarHomologacion, lineaFactura,
   mensajeErrorSin, origenDe, unidadCorta,
 } from "./lib/homologacionSin";
 import "./homologacion.css";
@@ -34,33 +35,52 @@ const opcionCls = (activa) =>
   `sin-tarjeta flex w-full min-h-12 items-center gap-3 rounded-xl border-2 px-3.5 py-3 text-left ${activa ? "border-blue-600 bg-blue-50" : "border-slate-200 bg-white hover:border-slate-300"}`;
 const Sugerida = ({ children }) => <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-semibold text-blue-800">{children}</span>;
 
-export default function AsistenteSin({ productoId, catalogos, onGuardado, onCerrar, onSiguiente }) {
+function declaracionInicial(d, catalogos) {
+  return {
+    tipo: tipoDe(d.producto), libroOk: false, categoriaId: "",
+    ...declaracionDe(d.producto, catalogos),
+    unidades: Object.fromEntries(d.presentaciones.map((p) => [p.id, p.unidad_medida_sin ?? ""])),
+  };
+}
+
+// `fila`: fila de homologacion_listado(). Si llega, el asistente arranca con ella y no
+// vuelve a leer producto ni presentacion. Quien lo usa cambia la key al cambiar de producto.
+export default function AsistenteSin({ productoId, fila, catalogos, onGuardado, onCerrar, onSiguiente }) {
   const puedeCambiarTipo = useUsuarioActual()?.rol === "admin"; // mismo permiso que en Editar producto
-  const [datos, setDatos] = useState(null);
+  const [inicio] = useState(() => {
+    if (!fila) return null;
+    const d = datosDesdeFila(fila);
+    return { datos: d, decl: declaracionInicial(d, catalogos) };
+  });
+  const [datos, setDatos] = useState(inicio?.datos ?? null);
   const [errorCarga, setErrorCarga] = useState(null);
   const [categorias, setCategorias] = useState([]);
   const [paso, setPaso] = useState(1);
-  const [decl, setDecl] = useState(null);
+  const [decl, setDecl] = useState(inicio?.decl ?? null);
+  const [guardada, setGuardada] = useState(inicio?.decl ?? null);
   const [busqueda, setBusqueda] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState(null);
   const [hecho, setHecho] = useState(false);
+  const desdeFila = inicio != null;
 
   useEffect(() => {
+    if (desdeFila) return undefined;
     let vigente = true;
     cargarProductoSin(productoId)
       .then((d) => {
         if (!vigente) return;
+        const inicial = declaracionInicial(d, catalogos);
         setDatos(d);
-        setDecl({
-          tipo: tipoDe(d.producto), libroOk: false, categoriaId: "",
-          ...declaracionDe(d.producto, catalogos),
-          unidades: Object.fromEntries(d.presentaciones.map((p) => [p.id, p.unidad_medida_sin ?? ""])),
-        });
+        setDecl(inicial);
+        setGuardada(inicial);
       })
       .catch((e) => { if (vigente) setErrorCarga(mensajeErrorSin(e)); });
     return () => { vigente = false; };
-  }, [productoId, catalogos]);
+  }, [productoId, catalogos, desdeFila]);
+
+  // Con cambios sin guardar, el aviso de versión nueva no deja recargar.
+  useTrabajoEnCurso(guardando || (decl != null && JSON.stringify(decl) !== JSON.stringify(guardada)));
 
   const cambiaALibro = decl?.tipo === "libro" && datos && tipoDe(datos.producto) !== "libro";
   useEffect(() => {
@@ -134,17 +154,28 @@ export default function AsistenteSin({ productoId, catalogos, onGuardado, onCerr
         if (errTipo) throw errTipo;
         tipoCambiado = payload;
       }
-      await guardarHomologacion(producto.id, {
+      const declaracion = {
+        tipo: decl.tipo,
         actividad: propio ? decl.actividad : null,
         codigo: propio ? decl.codigo : null,
         pendiente: decl.modo === "pendiente",
         nota: decl.modo === "default" ? null : decl.nota.trim() || null,
-        unidades: presentaciones
-          .filter((p) => decl.unidades[p.id] !== (p.unidad_medida_sin ?? ""))
-          .map((p) => ({ presentacion_id: p.id, unidad: decl.unidades[p.id] })),
+      };
+      const cambiadas = presentaciones.filter((p) => decl.unidades[p.id] !== (p.unidad_medida_sin ?? ""));
+      await guardarHomologacion(producto.id, {
+        actividad: declaracion.actividad,
+        codigo: declaracion.codigo,
+        pendiente: declaracion.pendiente,
+        nota: declaracion.nota,
+        unidades: cambiadas.map((p) => ({ presentacion_id: p.id, unidad: decl.unidades[p.id] })),
       });
+      setGuardada(decl);
       setHecho(true);
-      onGuardado?.({ productoId: producto.id, tipoCambiado });
+      // `declaracion` solo llega si la homologación quedó guardada: con ella se parchea la fila.
+      onGuardado?.({
+        productoId: producto.id, tipoCambiado,
+        declaracion: { ...declaracion, unidades: Object.fromEntries(cambiadas.map((p) => [p.id, decl.unidades[p.id]])) },
+      });
     } catch (e) {
       setError(`${tipoCambiado ? "El tipo se cambió, pero no se guardó la homologación. " : ""}${mensajeErrorSin(e)}`);
       if (tipoCambiado) onGuardado?.({ productoId: producto.id, tipoCambiado });

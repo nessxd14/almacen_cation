@@ -1,37 +1,51 @@
 // Pantalla «Homologación SIN» (solo admin): asistente paso a paso y prehomologación en lote.
-import { useCallback, useEffect, useState } from "react";
-import { Download, Loader, Search } from "lucide-react";
+// Después de guardar no se relee nada: la fila y los contadores se parchean en memoria con
+// las mismas reglas del servidor. El listado y los contadores se leen al abrir, al cambiar
+// filtro, búsqueda o página, con «Actualizar» y al volver a la pestaña tras 5 minutos.
+import { useCallback, useEffect, useRef, useState } from "react";
+import { CheckCircle2, Download, Loader, RefreshCw, Search } from "lucide-react";
 import AsistenteSin from "./AsistenteSin";
 import AyudaSin from "./AyudaSin";
 import CatalogDialog from "./CatalogDialog";
 import ImagenProducto from "./ImagenProducto";
 import {
   FILTROS, ORIGENES, asignarHomologacion, cargarCatalogos, cargarContadores, cargarListado,
-  cargarListadoCompleto, csvHomologacion, mensajeErrorSin, origenDe, textoCodigo,
+  cargarListadoCompleto, coincideFiltro, contadoresTrasCambio, csvHomologacion, filaTrasGuardar,
+  mensajeErrorSin, origenDe, textoCodigo,
 } from "./lib/homologacionSin";
+import { useTrabajoEnCurso } from "./lib/trabajoEnCurso";
 import "./homologacion.css";
 
 const POR_PAGINA = 50;
+const ESPERA_BUSQUEDA_MS = 400;
+const OCULTA_PARA_RELEER_MS = 5 * 60 * 1000;
 const miles = (n) => Number(n ?? 0).toLocaleString("es-BO");
+
+// Fila con lo último guardado en esta pantalla, si se guardó después de leerla.
+// `parches`: id → { fila, en } (en = Date.now() al guardar).
+function conParche(fila, leidaEn, parches) {
+  const p = parches.get(fila.id);
+  return p && p.en >= leidaEn ? { ...p.fila, guardada: true } : fila;
+}
 
 function Pill({ fila }) {
   const o = ORIGENES[origenDe(fila)];
   return <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ${o.clase}`}>{o.texto}</span>;
 }
 
-// Página del listado con espera corta al escribir. `revision` fuerza la relectura.
-function useListado(filtro, busqueda, pagina, revision) {
-  const [estado, setEstado] = useState({ filas: [], total: 0, cargando: true, error: null });
+// Una página del listado (1 petición). `revision` fuerza la relectura. Las filas salen
+// con los parches que sean más nuevos que la lectura.
+function useListado(filtro, busqueda, pagina, revision, parches) {
+  const [estado, setEstado] = useState({ filas: [], total: 0, cargando: true, error: null, leidaEn: 0 });
   useEffect(() => {
     let vigente = true;
-    const espera = setTimeout(() => {
-      cargarListado({ filtro, busqueda, offset: pagina * POR_PAGINA, limite: POR_PAGINA })
-        .then((r) => { if (vigente) setEstado({ filas: r?.filas ?? [], total: r?.total ?? 0, cargando: false, error: null }); })
-        .catch((e) => { if (vigente) setEstado({ filas: [], total: 0, cargando: false, error: mensajeErrorSin(e) }); });
-    }, busqueda ? 300 : 0);
-    return () => { vigente = false; clearTimeout(espera); };
+    const leidaEn = Date.now();
+    cargarListado({ filtro, busqueda, offset: pagina * POR_PAGINA, limite: POR_PAGINA })
+      .then((r) => { if (vigente) setEstado({ filas: r?.filas ?? [], total: r?.total ?? 0, cargando: false, error: null, leidaEn }); })
+      .catch((e) => { if (vigente) setEstado({ filas: [], total: 0, cargando: false, error: mensajeErrorSin(e), leidaEn }); });
+    return () => { vigente = false; };
   }, [filtro, busqueda, pagina, revision]);
-  return estado;
+  return { ...estado, filas: estado.filas.map((f) => conParche(f, estado.leidaEn, parches)) };
 }
 
 function Paginas({ pagina, total, onPagina }) {
@@ -46,11 +60,21 @@ function Paginas({ pagina, total, onPagina }) {
   );
 }
 
-function Buscador({ valor, onCambio }) {
+// Avisa `onBuscar(texto)` 400 ms después de la última tecla, y solo si el texto sin
+// espacios de los extremos cambió: no se busca en cada tecla.
+function Buscador({ onBuscar }) {
+  const [valor, setValor] = useState("");
+  const ultimo = useRef("");
+  useEffect(() => {
+    const termino = valor.trim();
+    if (termino === ultimo.current) return undefined;
+    const espera = setTimeout(() => { ultimo.current = termino; onBuscar(termino); }, ESPERA_BUSQUEDA_MS);
+    return () => clearTimeout(espera);
+  }, [valor, onBuscar]);
   return (
     <label className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-300 bg-white px-3">
       <Search size={15} className="text-slate-400" aria-hidden="true" />
-      <input aria-label="Buscar producto" value={valor} onChange={(e) => onCambio(e.target.value)} placeholder="Buscar por nombre o SKU"
+      <input aria-label="Buscar producto" value={valor} onChange={(e) => setValor(e.target.value)} placeholder="Buscar por nombre o SKU"
         className="min-h-10 min-w-0 flex-1 border-0 bg-transparent text-sm outline-none" />
     </label>
   );
@@ -58,31 +82,42 @@ function Buscador({ valor, onCambio }) {
 
 // ─── Pestaña «Declarar paso a paso» ─────────────────────────────────────────
 
-function PestanaAsistente({ catalogos, elegido, onElegir, revision, onGuardado }) {
+function PestanaAsistente({ catalogos, elegido, onElegir, revision, parches, onCambio, onReleer }) {
   const [busqueda, setBusqueda] = useState("");
   const [pagina, setPagina] = useState(0);
   const [vuelta, setVuelta] = useState(0);
-  const { filas, total, cargando, error } = useListado("todos", busqueda, pagina, revision);
-  const activo = elegido ?? filas[0]?.id ?? null;
+  const { filas, total, cargando, error } = useListado("todos", busqueda, pagina, revision, parches);
+  const buscar = useCallback((t) => { setBusqueda(t); setPagina(0); }, []);
+  const activo = elegido?.fila.id ?? filas[0]?.id ?? null;
+  // El producto activo sale de la lista en memoria (o de la fila elegida en Prehomologación):
+  // el asistente no vuelve a leer producto ni presentacion.
+  const filaActiva = filas.find((f) => f.id === activo) ?? (elegido && conParche(elegido.fila, elegido.en, parches)) ?? null;
   const siguiente = () => {
     const i = filas.findIndex((f) => f.id === activo);
-    onElegir((filas[i + 1] ?? filas[0])?.id ?? null);
+    onElegir(filas[i + 1] ?? filas[0] ?? null);
+  };
+  const guardado = ({ declaracion }) => {
+    if (!filaActiva) return;
+    onElegir(filaActiva);
+    // Sin `declaracion` se cambió el tipo pero falló la homologación: se relee.
+    if (!declaracion) { onReleer(); return; }
+    onCambio([{ antes: filaActiva, despues: filaTrasGuardar(filaActiva, declaracion, catalogos.defaults) }]);
   };
 
   return (
     <div className="flex flex-wrap items-start gap-5">
       <aside className="flex min-w-0 max-w-[360px] flex-[1_1_300px] flex-col gap-2.5 max-lg:max-w-none" aria-label="Productos">
         <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Productos reales del catálogo</p>
-        <Buscador valor={busqueda} onCambio={(v) => { setBusqueda(v); setPagina(0); }} />
+        <Buscador onBuscar={buscar} />
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
         {cargando && <p role="status" className="text-sm text-slate-500">Cargando…</p>}
         <div className="flex max-h-[560px] flex-col gap-2 overflow-y-auto p-0.5">
           {filas.map((f) => (
-            <button key={f.id} type="button" aria-pressed={activo === f.id} onClick={() => onElegir(f.id)}
+            <button key={f.id} type="button" aria-pressed={activo === f.id} onClick={() => onElegir(f)}
               className={`sin-tarjeta block w-full flex-none rounded-xl border-2 bg-white px-3.5 py-3 text-left ${activo === f.id ? "border-blue-600" : "border-slate-200"}`}>
               <span className="flex items-center justify-between gap-2">
                 <span className="text-[11px] text-slate-500">#{f.id} · {f.presentaciones.length} {f.presentaciones.length === 1 ? "presentación" : "presentaciones"}</span>
-                <Pill fila={f} />
+                <span className="flex items-center gap-1.5">{f.guardada && <Guardada />}<Pill fila={f} /></span>
               </span>
               <span className="mt-1.5 block text-[13px] font-semibold leading-snug">{f.nombre}</span>
               <span className="mt-1 block font-mono text-xs text-slate-500">{textoCodigo(f, catalogos.defaults)}</span>
@@ -96,9 +131,9 @@ function PestanaAsistente({ catalogos, elegido, onElegir, revision, onGuardado }
         </p>
       </aside>
       <div className="min-w-0 flex-[999_1_600px]">
-        {activo != null && (
-          <AsistenteSin key={`${activo}-${vuelta}`} productoId={activo} catalogos={catalogos}
-            onGuardado={() => { onElegir(activo); onGuardado(); }}
+        {filaActiva && (
+          <AsistenteSin key={`${activo}-${vuelta}`} productoId={activo} fila={filaActiva} catalogos={catalogos}
+            onGuardado={guardado}
             onCerrar={() => setVuelta((v) => v + 1)}
             onSiguiente={() => { siguiente(); setVuelta((v) => v + 1); }} />
         )}
@@ -109,9 +144,9 @@ function PestanaAsistente({ catalogos, elegido, onElegir, revision, onGuardado }
 
 // ─── Diálogo de acciones en lote ────────────────────────────────────────────
 
-function DialogoLote({ accion, seleccion, catalogos, onClose, onAplicar, aplicando, error }) {
-  const ids = [...seleccion.keys()];
-  const tipos = new Set(seleccion.values());
+function DialogoLote({ accion, elegidas, catalogos, onClose, onAplicar, aplicando, error }) {
+  const ids = elegidas.map((f) => f.id);
+  const tipos = new Set(elegidas.map((f) => (f.tipo === "libro" ? "libro" : "producto")));
   const mezcla = accion === "codigo" && tipos.size > 1;
   const esLibros = tipos.has("libro");
   const [codigo, setCodigo] = useState("");
@@ -169,17 +204,21 @@ function DialogoLote({ accion, seleccion, catalogos, onClose, onAplicar, aplican
 
 // ─── Pestaña «Prehomologación del catálogo» ─────────────────────────────────
 
-function Contadores({ revision }) {
-  const [c, setC] = useState(null);
-  const [error, setError] = useState(null);
-  useEffect(() => {
-    let vigente = true;
-    cargarContadores()
-      .then((d) => { if (vigente) { setC(d); setError(null); } })
-      .catch((e) => { if (vigente) setError(mensajeErrorSin(e)); });
-    return () => { vigente = false; };
-  }, [revision]);
-  if (error) return <p role="alert" className="text-sm text-red-700">{error}</p>;
+function Guardada({ fuera }) {
+  const titulo = fuera ? "Guardado · sale de este filtro al actualizar" : "Guardado";
+  return <CheckCircle2 size={16} className="flex-none text-green-700" role="img" aria-label={titulo}><title>{titulo}</title></CheckCircle2>;
+}
+
+function Contadores({ c, error, onActualizar, actualizando }) {
+  const actualizar = (
+    <div className="flex justify-end">
+      <button type="button" onClick={onActualizar} disabled={actualizando}
+        className="flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-700 disabled:opacity-50">
+        <RefreshCw size={13} className={actualizando ? "animate-spin" : ""} aria-hidden="true" />Actualizar
+      </button>
+    </div>
+  );
+  if (error) return <div className="space-y-2">{actualizar}<p role="alert" className="text-sm text-red-700">{error}</p></div>;
   const conUnidad = (c?.presentaciones ?? 0) - (c?.sin_unidad ?? 0);
   const tarjetas = [
     ["Productos activos", c?.total, c && `${miles(c.total - c.libros)} productos · ${miles(c.libros)} libros`, "text-slate-900"],
@@ -190,40 +229,47 @@ function Contadores({ revision }) {
     ["Presentaciones con unidad", c && conUnidad, c && `${miles(conUnidad)} de ${miles(c.presentaciones)}`, "text-green-700"],
   ];
   return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-      {tarjetas.map(([titulo, valor, detalle, color]) => (
-        <div key={titulo} className="rounded-2xl border border-slate-200 bg-white p-4">
-          <p className="text-xs text-slate-500">{titulo}</p>
-          <p className={`mt-1.5 text-[28px] font-bold leading-tight ${color}`}>{c ? miles(valor) : "—"}</p>
-          <p className="mt-1 text-xs text-slate-500">{detalle}</p>
-        </div>
-      ))}
+    <div className="space-y-2">
+      {actualizar}
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        {tarjetas.map(([titulo, valor, detalle, color]) => (
+          <div key={titulo} className="rounded-2xl border border-slate-200 bg-white p-4">
+            <p className="text-xs text-slate-500">{titulo}</p>
+            <p className={`mt-1.5 text-[28px] font-bold leading-tight ${color}`}>{c ? miles(valor) : "—"}</p>
+            <p className="mt-1 text-xs text-slate-500">{detalle}</p>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
 
-function PestanaPrehomologacion({ catalogos, revision, onCambio, onRevisar }) {
+function PestanaPrehomologacion({ catalogos, revision, parches, contadores, onCambio, onActualizar, actualizando, onRevisar }) {
   const [filtro, setFiltro] = useState("todos");
   const [busqueda, setBusqueda] = useState("");
   const [pagina, setPagina] = useState(0);
-  const [seleccion, setSeleccion] = useState(() => new Map()); // id → tipo
+  const [seleccion, setSeleccion] = useState(() => new Map()); // id → { fila, en }
   const [accion, setAccion] = useState(null);
   const [aplicando, setAplicando] = useState(false);
   const [errorLote, setErrorLote] = useState(null);
   const [aviso, setAviso] = useState(null);
   const [exportando, setExportando] = useState(false);
-  const { filas, total, cargando, error } = useListado(filtro, busqueda, pagina, revision);
+  const { filas, total, cargando, error } = useListado(filtro, busqueda, pagina, revision, parches);
+  useTrabajoEnCurso(aplicando);
 
   const reiniciar = () => { setPagina(0); setSeleccion(new Map()); setAviso(null); };
+  const buscar = useCallback((t) => { setBusqueda(t); setPagina(0); setSeleccion(new Map()); setAviso(null); }, []);
   const alternar = (filasElegidas, marcar) => setSeleccion((actual) => {
     const nueva = new Map(actual);
     for (const f of filasElegidas) {
-      if (marcar) nueva.set(f.id, f.tipo === "libro" ? "libro" : "producto");
+      if (marcar) nueva.set(f.id, { fila: f, en: Date.now() });
       else nueva.delete(f.id);
     }
     return nueva;
   });
   const paginaEntera = filas.length > 0 && filas.every((f) => seleccion.has(f.id));
+  // La selección puede abarcar varias páginas: se guarda la fila entera para parchearla.
+  const elegidas = [...seleccion.values()].map(({ fila, en }) => conParche(fila, en, parches));
 
   async function aplicar(ids, cambios) {
     setAplicando(true);
@@ -233,7 +279,7 @@ function PestanaPrehomologacion({ catalogos, revision, onCambio, onRevisar }) {
       setAccion(null);
       setSeleccion(new Map());
       setAviso(`${miles(n)} ${n === 1 ? "producto actualizado" : "productos actualizados"}.`);
-      onCambio();
+      onCambio(elegidas.map((f) => ({ antes: f, despues: filaTrasGuardar(f, cambios, catalogos.defaults) })));
     } catch (e) {
       setErrorLote(mensajeErrorSin(e));
     } finally {
@@ -263,7 +309,7 @@ function PestanaPrehomologacion({ catalogos, revision, onCambio, onRevisar }) {
 
   return (
     <div className="space-y-5">
-      <Contadores revision={revision} />
+      <Contadores c={contadores.datos} error={contadores.error} onActualizar={onActualizar} actualizando={actualizando} />
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white" aria-label="Catálogo">
         <div className="space-y-3 p-4">
           <div className="flex flex-wrap items-center gap-2">
@@ -278,7 +324,7 @@ function PestanaPrehomologacion({ catalogos, revision, onCambio, onRevisar }) {
               {exportando ? <Loader size={14} className="animate-spin" /> : <Download size={14} />}Exportar CSV
             </button>
           </div>
-          <div className="flex"><Buscador valor={busqueda} onCambio={(v) => { setBusqueda(v); reiniciar(); }} /></div>
+          <div className="flex"><Buscador onBuscar={buscar} /></div>
           {seleccion.size > 0 && (
             <div className="flex flex-wrap items-center gap-2 rounded-xl bg-slate-900 px-3.5 py-2.5 text-white" role="toolbar" aria-label="Acciones en lote">
               <strong className="mr-auto text-sm">{miles(seleccion.size)} {seleccion.size === 1 ? "elegido" : "elegidos"}</strong>
@@ -307,15 +353,16 @@ function PestanaPrehomologacion({ catalogos, revision, onCambio, onRevisar }) {
                 <p className="text-[13px] font-semibold leading-snug">{f.nombre}</p>
                 <p className="mt-0.5 font-mono text-xs text-slate-500">{textoCodigo(f, catalogos.defaults)}</p>
               </div>
+              {f.guardada && <Guardada fuera={!coincideFiltro(f, filtro)} />}
               <Pill fila={f} />
-              <button type="button" onClick={() => onRevisar(f.id)} className="min-h-10 flex-none rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700">Revisar</button>
+              <button type="button" onClick={() => onRevisar(f)} className="min-h-10 flex-none rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700">Revisar</button>
             </li>
           ))}
         </ul>
         <div className="p-4"><Paginas pagina={pagina} total={total} onPagina={setPagina} /></div>
       </section>
       {accion && (
-        <DialogoLote accion={accion} seleccion={seleccion} catalogos={catalogos} aplicando={aplicando} error={errorLote}
+        <DialogoLote accion={accion} elegidas={elegidas} catalogos={catalogos} aplicando={aplicando} error={errorLote}
           onClose={() => setAccion(null)} onAplicar={aplicar} />
       )}
     </div>
@@ -328,9 +375,14 @@ export default function HomologacionSinApp() {
   const [pestana, setPestana] = useState("asistente");
   const [catalogos, setCatalogos] = useState(null);
   const [error, setError] = useState(null);
-  const [elegido, setElegido] = useState(null);
+  const [elegido, setElegido] = useState(null); // { fila, en }
   const [revision, setRevision] = useState(0);
+  const [parches, setParches] = useState(() => new Map());
+  const [contadores, setContadores] = useState({ datos: null, error: null, revision: -1 });
+  const [visitadas, setVisitadas] = useState(() => new Set(["asistente"]));
   const releer = useCallback(() => setRevision((r) => r + 1), []);
+  const elegir = useCallback((fila) => setElegido(fila ? { fila, en: Date.now() } : null), []);
+  const irA = (id) => { setPestana(id); setVisitadas((v) => (v.has(id) ? v : new Set([...v, id]))); };
 
   useEffect(() => {
     cargarCatalogos()
@@ -341,13 +393,51 @@ export default function HomologacionSinApp() {
       .catch((e) => setError(mensajeErrorSin(e)));
   }, []);
 
+  // Contadores: al entrar por primera vez a Prehomologación y en cada relectura.
+  const pideContadores = visitadas.has("prehomologacion");
+  useEffect(() => {
+    if (!pideContadores) return undefined;
+    let vigente = true;
+    cargarContadores()
+      .then((d) => { if (vigente) setContadores({ datos: d, error: null, revision }); })
+      .catch((e) => { if (vigente) setContadores((c) => ({ ...c, error: mensajeErrorSin(e), revision })); });
+    return () => { vigente = false; };
+  }, [pideContadores, revision]);
+
+  // Red de seguridad: si la pestaña estuvo oculta 5 minutos o más, se relee al volver.
+  useEffect(() => {
+    let ocultaDesde = document.visibilityState === "hidden" ? Date.now() : null;
+    const alCambiar = () => {
+      if (document.visibilityState === "hidden") { ocultaDesde ??= Date.now(); return; }
+      if (ocultaDesde != null && Date.now() - ocultaDesde >= OCULTA_PARA_RELEER_MS) releer();
+      ocultaDesde = null;
+    };
+    document.addEventListener("visibilitychange", alCambiar);
+    return () => document.removeEventListener("visibilitychange", alCambiar);
+  }, [releer]);
+
+  // Cambio guardado: parchea filas y contadores en memoria, sin pedir nada al servidor.
+  const registrarCambio = useCallback((pares) => {
+    const en = Date.now();
+    setParches((actual) => {
+      const nuevo = new Map(actual);
+      for (const { despues } of pares) {
+        const fila = { ...despues };
+        delete fila.guardada;
+        nuevo.set(fila.id, { fila, en });
+      }
+      return nuevo;
+    });
+    setContadores((c) => ({ ...c, datos: contadoresTrasCambio(c.datos, pares) }));
+  }, []);
+
   return (
     <div className="mx-auto max-w-[1320px] space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <p className="text-[13px] text-slate-600">Cómo sale cada producto en la factura en línea · solo admin</p>
         <div role="tablist" className="flex gap-1 rounded-xl bg-slate-200/70 p-1">
           {[["asistente", "Declarar paso a paso"], ["prehomologacion", "Prehomologación del catálogo"]].map(([id, texto]) => (
-            <button key={id} type="button" role="tab" aria-selected={pestana === id} onClick={() => setPestana(id)}
+            <button key={id} type="button" role="tab" aria-selected={pestana === id} onClick={() => irA(id)}
               className={`min-h-10 rounded-lg px-3.5 py-2 text-[13px] font-semibold ${pestana === id ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"}`}>
               {texto}
             </button>
@@ -357,12 +447,19 @@ export default function HomologacionSinApp() {
 
       {error && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">No se pudo cargar Homologación SIN: {error}</p>}
       {!catalogos && !error && <p role="status" className="text-sm text-slate-500">Cargando catálogos del SIN…</p>}
-      {catalogos && pestana === "asistente" && (
-        <PestanaAsistente catalogos={catalogos} elegido={elegido} onElegir={setElegido} revision={revision} onGuardado={releer} />
+      {/* Las pestañas visitadas quedan montadas (ocultas): cambiar de pestaña no relee el listado. */}
+      {catalogos && (
+        <div hidden={pestana !== "asistente"}>
+          <PestanaAsistente catalogos={catalogos} elegido={elegido} onElegir={elegir} revision={revision} parches={parches}
+            onCambio={registrarCambio} onReleer={releer} />
+        </div>
       )}
-      {catalogos && pestana === "prehomologacion" && (
-        <PestanaPrehomologacion catalogos={catalogos} revision={revision} onCambio={releer}
-          onRevisar={(id) => { setElegido(id); setPestana("asistente"); window.scrollTo({ top: 0 }); }} />
+      {catalogos && visitadas.has("prehomologacion") && (
+        <div hidden={pestana !== "prehomologacion"}>
+          <PestanaPrehomologacion catalogos={catalogos} revision={revision} parches={parches} contadores={contadores}
+            onCambio={registrarCambio} onActualizar={releer} actualizando={contadores.revision !== revision}
+            onRevisar={(fila) => { elegir(fila); irA("asistente"); window.scrollTo({ top: 0 }); }} />
+        </div>
       )}
       <AyudaSin />
     </div>

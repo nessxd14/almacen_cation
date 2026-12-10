@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import HomologacionSinApp from './HomologacionSinApp';
 import App from './App';
 
-const sim = vi.hoisted(() => ({ rol: 'admin', tipo: 'producto', llamadas: [], escrituras: [], errorRpc: null }));
+const sim = vi.hoisted(() => ({ rol: 'admin', tipo: 'producto', llamadas: [], escrituras: [], lecturas: [], errorRpc: null, filas: null }));
 
 const catalogos = {
   actividades: [
@@ -24,7 +24,7 @@ const catalogos = {
 const fila = {
   id: 221, nombre: 'MARCADOR QA', tipo: 'producto', precio_base: 5, imagen_url: 'https://x.invalid/grande.jpg',
   imagen_miniatura_url: 'https://x.invalid/mini.jpg', pendiente: false, actividad_sin: null, codigo_producto_sin: null,
-  presentaciones: [{ id: 1, nombre: 'Unidad', unidad_medida_sin: '57' }, { id: 2, nombre: 'Pieza rara', unidad_medida_sin: null }],
+  presentaciones: [{ id: 1, nombre: 'Unidad', factor: 1, precio: null, unidad_medida_sin: '57' }, { id: 2, nombre: 'Pieza rara', factor: 10, precio: null, unidad_medida_sin: null }],
 };
 
 vi.mock('./supabaseClient', () => {
@@ -35,6 +35,7 @@ vi.mock('./supabaseClient', () => {
       update: (datos) => { escritura = { tabla, datos }; return q; },
       then: (ok, mal) => {
         if (escritura) { sim.escrituras.push(escritura); return Promise.resolve({ data: null, error: null }).then(ok, mal); }
+        sim.lecturas.push(tabla);
         const data = tabla === 'producto'
           ? { id: 221, nombre: 'MARCADOR QA', tipo: sim.tipo, precio_base: 5, imagen_url: fila.imagen_url, imagen_miniatura_url: fila.imagen_miniatura_url, actividad_sin: null, codigo_producto_sin: null, homologacion_pendiente: false, homologacion_nota: null }
           : tabla === 'libro_categoria' ? [{ id: 6, nombre: 'Novelas' }]
@@ -49,7 +50,7 @@ vi.mock('./supabaseClient', () => {
     sim.llamadas.push({ nombre, args });
     const datos = {
       homologacion_catalogos: catalogos,
-      homologacion_listado: { total: 1, filas: [fila] },
+      homologacion_listado: { total: (sim.filas ?? [fila]).length, filas: sim.filas ?? [fila] },
       homologacion_contadores: { total: 1930, por_defecto: 1690, excepciones: 2, pendientes: 74, libros: 164, presentaciones: 2991, sin_unidad: 0 },
       homologacion_asignar: 1,
       homologacion_guardar: {},
@@ -91,7 +92,7 @@ const guardados = () => sim.llamadas.filter((l) => l.nombre === 'homologacion_gu
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   window.scrollTo = () => {};
-  Object.assign(sim, { rol: 'admin', tipo: 'producto', llamadas: [], escrituras: [], errorRpc: null });
+  Object.assign(sim, { rol: 'admin', tipo: 'producto', llamadas: [], escrituras: [], lecturas: [], errorRpc: null, filas: null });
   contenedor = document.createElement('div'); document.body.append(contenedor); root = createRoot(contenedor);
 });
 afterEach(async () => { await act(async () => root.unmount()); contenedor.remove(); });
@@ -180,6 +181,122 @@ describe('prehomologación en lote', () => {
     expect(sim.llamadas.find((l) => l.nombre === 'homologacion_asignar').args).toEqual({
       p_producto_ids: [221], p_actividad: null, p_codigo: null, p_pendiente: true, p_nota: 'Consulta a Impuestos',
     });
+  });
+});
+
+// Peticiones a Supabase desde que se limpió el registro (RPC y lecturas de tablas).
+const peticiones = () => [...sim.llamadas.map((l) => l.nombre), ...sim.lecturas];
+const limpiar = () => { sim.llamadas = []; sim.lecturas = []; };
+const tarjeta = (titulo) => [...contenedor.querySelectorAll('p')].find((p) => p.textContent === titulo)?.nextElementSibling.textContent;
+
+describe('sin recargas después de guardar', () => {
+  const otra = { ...fila, id: 222, nombre: 'REGLA QA', presentaciones: [{ id: 3, nombre: 'Unidad', factor: 1, precio: null, unidad_medida_sin: '57' }] };
+
+  it('declarar y pasar al siguiente: solo homologacion_guardar', async () => {
+    sim.filas = [fila, otra];
+    await montar();
+    limpiar();
+    await click(boton('Siguiente'));
+    await click(boton('Siguiente'));
+    await click(boton('Dejar en blanco (pendiente)'));
+    await click(boton('Siguiente'));
+    await escribir(porLabel('Unidad SIN de Pieza rara'), '6');
+    await click(boton('Siguiente'));
+    await click(boton('Guardar homologación'));
+    await esperar();
+    expect(peticiones()).toEqual(['homologacion_guardar']);
+    // La tarjeta de la lista ya muestra lo guardado.
+    const tarjetaLista = contenedor.querySelector('aside button[aria-pressed="true"]');
+    expect(tarjetaLista.textContent).toContain('Pendiente');
+    expect(tarjetaLista.textContent).toContain('En blanco · consulta a Impuestos');
+    expect(tarjetaLista.querySelector('[aria-label="Guardado"]')).not.toBeNull();
+    await click(boton('Declarar el siguiente producto'));
+    await esperar();
+    expect(texto()).toContain('REGLA QA');
+    expect(peticiones()).toEqual(['homologacion_guardar']);
+    // Volver al guardado lo abre con lo nuevo, sin leerlo de nuevo.
+    await click([...contenedor.querySelectorAll('aside button')].find((b) => b.textContent.includes('MARCADOR QA')));
+    await esperar();
+    expect(contenedor.querySelector('.sin-asistente').textContent).toContain('Pendiente');
+    expect(peticiones()).toEqual(['homologacion_guardar']);
+  });
+
+  it('un error al guardar no parchea nada', async () => {
+    await montar();
+    await click(boton('Siguiente'));
+    await click(boton('Siguiente'));
+    await click(boton('Dejar en blanco (pendiente)'));
+    await click(boton('Siguiente'));
+    await escribir(porLabel('Unidad SIN de Pieza rara'), '6');
+    await click(boton('Siguiente'));
+    sim.errorRpc = { nombre: 'homologacion_guardar', error: { message: 'falló' } };
+    await click(boton('Guardar homologación'));
+    const tarjetaLista = contenedor.querySelector('aside button[aria-pressed="true"]');
+    expect(tarjetaLista.textContent).toContain('Por defecto');
+    expect(tarjetaLista.querySelector('[aria-label="Guardado"]')).toBeNull();
+  });
+
+  it('lote: solo homologacion_asignar, contadores y fila al día', async () => {
+    await montar();
+    await click(boton('Prehomologación del catálogo'));
+    await esperar();
+    limpiar();
+    await click(porLabel('Elegir MARCADOR QA'));
+    await click(boton('Marcar pendiente'));
+    await click(boton('Confirmar'));
+    await esperar();
+    expect(peticiones()).toEqual(['homologacion_asignar']);
+    expect(tarjeta('Regla por defecto')).toBe('1.689');
+    expect(tarjeta('Pendientes de Impuestos')).toBe('75');
+    expect(porLabel('Guardado')).not.toBeNull();
+    // Cambiar de pestaña no relee nada.
+    await click(boton('Declarar paso a paso'));
+    await click(boton('Prehomologación del catálogo'));
+    await esperar();
+    expect(peticiones()).toEqual(['homologacion_asignar']);
+  });
+
+  it('la fila que sale del filtro queda visible, marcada', async () => {
+    await montar();
+    await click(boton('Prehomologación del catálogo'));
+    await esperar();
+    await click(boton('Excepciones'));
+    await esperar();
+    await click(porLabel('Elegir MARCADOR QA'));
+    await click(boton('Marcar pendiente'));
+    await click(boton('Confirmar'));
+    await esperar();
+    expect(porLabel('Guardado · sale de este filtro al actualizar')).not.toBeNull();
+    expect(porLabel('Elegir MARCADOR QA')).not.toBeNull();
+  });
+
+  it('filtro y «Actualizar» sí leen (una petición cada uno)', async () => {
+    await montar();
+    await click(boton('Prehomologación del catálogo'));
+    await esperar();
+    limpiar();
+    await click(boton('Pendientes'));
+    await esperar();
+    expect(peticiones()).toEqual(['homologacion_listado']);
+    expect(sim.llamadas[0].args.p_filtro).toBe('pendientes');
+    limpiar();
+    await click(boton('Actualizar'));
+    await esperar();
+    expect(peticiones().sort()).toEqual(['homologacion_contadores', 'homologacion_listado', 'homologacion_listado']);
+  });
+
+  it('la búsqueda espera 400 ms y no repite el mismo texto', async () => {
+    await montar();
+    limpiar();
+    const caja = porLabel('Buscar producto');
+    for (const t of ['m', 'ma', 'mar']) await escribir(caja, t);
+    await act(() => new Promise((r) => setTimeout(r, 200)));
+    expect(peticiones()).toEqual([]);
+    await act(() => new Promise((r) => setTimeout(r, 300)));
+    expect(sim.llamadas.map((l) => l.args.p_busqueda)).toEqual(['mar']);
+    await escribir(caja, ' mar ');
+    await act(() => new Promise((r) => setTimeout(r, 500)));
+    expect(peticiones()).toEqual(['homologacion_listado']);
   });
 });
 
