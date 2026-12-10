@@ -6,6 +6,7 @@ import { useUsuarioActual } from './lib/useAuth';
 import { useSucursal } from './lib/useSucursal';
 import { useAppNav } from './lib/useAppNav';
 import { etiquetaUbicacion } from './lib/ubicacionTexto';
+import { useTrabajoEnCurso } from './lib/trabajoEnCurso';
 import { abrirColaConteo, dispositivoConteo, operarConteo, sincronizarCaptura, fotoConteoControlado, formatoCantidadConteo as fmt, requiereReconteo, pendientesConteoAnterior, respaldarConteoAnterior } from './lib/conteoControlado';
 import CapturaConteo, { BuscarPresentacionConteo } from './CapturaConteo';
 import './conteo-controlado.css';
@@ -30,6 +31,8 @@ function Workspace({ usuario, sucursalId, revision }) {
   const [error, setError] = useState(''), [aviso, setAviso] = useState(''), [busy, setBusy] = useState(false);
   const [borradorPendiente, setBorradorPendiente] = useState(false);
   const guardandoDeclaracion = useRef(false);
+  // Capturas sin enviar o una operación en curso: el aviso de versión nueva no deja recargar.
+  useTrabajoEnCurso(busy || pendientes.length > 0 || borradorPendiente);
   const [online, setOnline] = useState(navigator.onLine), [nueva, setNueva] = useState(!!conteoPrefill);
   const [form, setForm] = useState({ nombre: '', ubicacion_id: conteoPrefill?.ubicacionId ?? '', metodo: 'SIMPLE', tipo: 'VERIFICACION', alcance: conteoPrefill ? 'PARCIAL' : 'UBICACION', producto_ids: conteoPrefill ? [conteoPrefill.productoId] : [] });
   const solicitud = useRef(null), syncActual = useRef(null);

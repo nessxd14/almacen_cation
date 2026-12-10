@@ -5,6 +5,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { env } from 'node:process';
 import ConteoControlado from './ConteoControlado';
+import { hayTrabajoEnCurso } from './lib/trabajoEnCurso';
 
 const qa = vi.hoisted(() => ({ detalle: null, queue: [], online: true, errorSync: null, rpc: vi.fn(), sync: vi.fn(), prefill: null, errorLocal: false, guardarLote: vi.fn() }));
 vi.mock('./lib/useAuth', () => ({ useUsuarioActual: () => ({ id: 'usuario-qa', rol: 'admin' }) }));
@@ -221,6 +222,16 @@ describe('conteo controlado', () => {
     expect(button('Finalizar mi ronda').disabled).toBe(true);
     expect(node.textContent).toContain('La foto no se pudo subir');
     expect(qa.queue).toHaveLength(1); snapshot('pendiente');
+  });
+
+  it('con capturas sin enviar no deja recargar por versión nueva', async () => {
+    qa.errorSync = 'Sin red';
+    qa.queue = [{ uuid: 'pendiente', usuarioId: 'usuario-qa', sesionId: 1, etiqueta: 'Bolígrafos QA · 0', datos: {}, foto: {} }];
+    await openFirst();
+    expect(hayTrabajoEnCurso()).toBe(true);
+    await act(async () => root.unmount());
+    expect(hayTrabajoEnCurso()).toBe(false);
+    root = createRoot(node);
   });
   it('finaliza con el manifiesto completo y no muestra la ronda ajena', async () => {
     qa.detalle.rondas = [{ numero: 1, mia: true, finalizada: false, dispositivo: 'dispositivo-qa' }];

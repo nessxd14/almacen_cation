@@ -34,6 +34,7 @@ import FichasEtiquetasApp from "./FichasEtiquetasApp";
 import FichaProductoPage  from "./FichaProductoPage";
 import FichaUbicacionPage from "./FichaUbicacionPage";
 import HomologacionSinApp from "./HomologacionSinApp";
+import AvisoVersionNueva from "./AvisoVersionNueva";
 import LoginScreen        from "./LoginScreen";
 import { useAuth } from "./lib/useAuth";
 import { useSucursal } from "./lib/useSucursal";
@@ -157,6 +158,8 @@ export default function App() {
   const aInicio = <Navigate to="/operaciones" replace />;
   const noReponedor = (el) => reponedor ? aInicio : el;
   return (
+    <>
+    <AvisoVersionNueva />
     <Routes>
       <Route path="/productos/:id/ficha" element={reponedor ? aInicio : usuario.rol === 'vendedor' ? <EtiquetaParaCarrito tipo="producto" /> : <FichaProductoPage />} />
       <Route path="/ubicaciones/:id/ficha" element={reponedor ? aInicio : usuario.rol === 'vendedor' ? <EtiquetaParaCarrito tipo="ubicacion" /> : <FichaUbicacionPage />} />
@@ -183,6 +186,7 @@ export default function App() {
         />
       } />
     </Routes>
+    </>
   );
 }
 

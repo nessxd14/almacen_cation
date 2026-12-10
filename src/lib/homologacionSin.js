@@ -141,6 +141,89 @@ export function csvHomologacion(filas, catalogos) {
   return "﻿" + salida.map((fila) => fila.map(celda).join(";")).join("\r\n") + "\r\n";
 }
 
+// ─── Parcheo local tras guardar (sin volver a pedir el listado) ─────────────
+// Mismas reglas que homologacion_listado() y homologacion_contadores().
+
+// Fila del listado con lo que se acaba de guardar. `cambios`: { actividad, codigo,
+// pendiente, nota, unidades?: { [presentacionId]: unidad }, tipo? }.
+export function filaTrasGuardar(fila, cambios, defaults) {
+  const tipo = cambios.tipo ?? fila.tipo;
+  const codigo = cambios.codigo ?? null;
+  const pendiente = Boolean(cambios.pendiente);
+  const esLibro = tipo === "libro";
+  const origen = esLibro ? "libro" : codigo ? "producto" : pendiente ? "pendiente" : "default";
+  const regla = defaults?.[esLibro ? "libro" : "producto"] ?? {};
+  const unidades = cambios.unidades ?? {};
+  return {
+    ...fila,
+    tipo,
+    actividad_sin: cambios.actividad ?? null,
+    codigo_producto_sin: codigo,
+    pendiente,
+    nota: cambios.nota ?? null,
+    origen,
+    actividad_efectiva: origen === "producto" ? cambios.actividad : regla.actividad ?? null,
+    codigo_efectivo: origen === "producto" ? codigo : regla.codigo ?? null,
+    documento_sector: esLibro ? 8 : 1,
+    presentaciones: (fila.presentaciones ?? []).map((p) => (
+      Object.hasOwn(unidades, p.id) ? { ...p, unidad_medida_sin: unidades[p.id] || null } : p
+    )),
+  };
+}
+
+function aportes(fila) {
+  const libro = fila.tipo === "libro";
+  const pendiente = Boolean(fila.pendiente ?? fila.homologacion_pendiente);
+  return {
+    por_defecto: !libro && !fila.codigo_producto_sin && !pendiente ? 1 : 0,
+    excepciones: !libro && fila.codigo_producto_sin ? 1 : 0,
+    pendientes: pendiente ? 1 : 0,
+    libros: libro ? 1 : 0,
+    sin_unidad: (fila.presentaciones ?? []).filter((p) => !p.unidad_medida_sin).length,
+  };
+}
+
+// Contadores tras cambiar filas: [{ antes, despues }]. Total y presentaciones no cambian.
+export function contadoresTrasCambio(contadores, pares) {
+  if (!contadores) return contadores;
+  const nuevo = { ...contadores };
+  for (const { antes, despues } of pares) {
+    const a = aportes(antes);
+    const d = aportes(despues);
+    for (const k of Object.keys(a)) nuevo[k] = Number(nuevo[k] ?? 0) + d[k] - a[k];
+  }
+  return nuevo;
+}
+
+// ¿La fila sigue perteneciendo al filtro? (para marcar las que saldrían al actualizar)
+export function coincideFiltro(fila, filtro) {
+  const origen = fila.origen ?? (fila.tipo === "libro" ? "libro" : fila.codigo_producto_sin ? "producto" : fila.pendiente ? "pendiente" : "default");
+  switch (filtro) {
+    case "excepciones": return origen === "producto";
+    case "pendientes": return Boolean(fila.pendiente);
+    case "libros": return origen === "libro";
+    case "por_defecto": return origen === "default";
+    case "sin_unidad": return (fila.presentaciones ?? []).some((p) => !p.unidad_medida_sin);
+    default: return true;
+  }
+}
+
+// Datos del asistente a partir de una fila del listado (evita leer producto y presentacion).
+export function datosDesdeFila(fila) {
+  return {
+    producto: {
+      id: fila.id, nombre: fila.nombre, tipo: fila.tipo, precio_base: fila.precio_base,
+      imagen_url: fila.imagen_url, imagen_miniatura_url: fila.imagen_miniatura_url,
+      actividad_sin: fila.actividad_sin ?? null, codigo_producto_sin: fila.codigo_producto_sin ?? null,
+      homologacion_pendiente: Boolean(fila.pendiente), homologacion_nota: fila.nota ?? null,
+    },
+    presentaciones: (fila.presentaciones ?? []).map((p) => ({
+      id: p.id, nombre: p.nombre, factor_unidad_base: p.factor ?? p.factor_unidad_base ?? 1,
+      precio: p.precio ?? null, unidad_medida_sin: p.unidad_medida_sin ?? null,
+    })),
+  };
+}
+
 export function mensajeErrorSin(error) {
   if (error?.code === "42501") return "Solo un administrador puede cambiar la homologación SIN.";
   if (error?.code === "23503") return "Ese código no existe en el catálogo del SIN para esa actividad.";
