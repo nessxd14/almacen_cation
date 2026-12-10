@@ -1,6 +1,7 @@
 import { supabase } from '../supabaseClient';
 import { fetchAll } from './fetchAll';
 import { labelUbicacion } from './operaciones';
+import { esperarCatalogo, presentacionesDeProducto, ubicacionesActivas } from './catalogo';
 
 const redondear = value => Math.round((value + Number.EPSILON) * 10000) / 10000;
 const precisionValida = value => Math.abs(value - redondear(value)) < 1e-8;
@@ -14,11 +15,13 @@ export const cantidadOperacion = value => value == null || !Number.isFinite(Numb
 export async function cargarDatosOperacion({ productoId, sucursalId, sucursales, nombreSucursal }) {
   const ids = sucursales.filter(s => s.tipo !== 'virtual').map(s => Number(s.id));
   if (!ids.includes(Number(sucursalId))) throw new Error('Selecciona una sucursal física disponible.');
+  // Structure from the local catalog; assignments and stock stay live.
+  const local = await esperarCatalogo();
   const [presentaciones, ubicaciones, asignaciones, stocks] = await Promise.all([
-    fetchAll(() => supabase.from('presentacion')
+    local ? presentacionesDeProducto(local, productoId) : fetchAll(() => supabase.from('presentacion')
       .select('id, producto_id, nombre, factor_unidad_base, es_base')
       .eq('producto_id', productoId).eq('activo', true).order('id')),
-    fetchAll(() => supabase.from('ubicacion')
+    local ? ubicacionesActivas(local, { sucursalIds: ids }) : fetchAll(() => supabase.from('ubicacion')
       .select('id, codigo_zona, estante, nivel, compartimiento, sucursal_id')
       .in('sucursal_id', ids).eq('activo', true).order('id')),
     fetchAll(() => supabase.from('producto_ubicacion')

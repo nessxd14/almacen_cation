@@ -1,5 +1,6 @@
 import { fetchAll } from './fetchAll';
 import { CAMPOS_UBICACION } from './fichaProducto';
+import { esperarCatalogo, ubicacionesActivas } from './catalogo';
 
 const CAMPOS_PRODUCTO = 'id, nombre, sku_interno, unidad_base, imagen_url, activo';
 const idValido = id => /^[1-9]\d*$/.test(String(id));
@@ -14,6 +15,13 @@ export function enlaceFichaUbicacion(ubicacionId, sucursalId, origin = window.lo
 
 export async function listarUbicacionesEtiqueta(cliente, sucursalId) {
   if (!idValido(sucursalId)) throw new Error('Elige el almacén o la tienda para consultar sus ubicaciones.');
+  const local = await esperarCatalogo();
+  if (local) {
+    return ubicacionesActivas(local, {
+      sucursalIds: [sucursalId], filtro: u => u.excluye_disponible === false,
+      campos: CAMPOS_UBICACION.split(',').map(c => c.trim()),
+    });
+  }
   return fetchAll(() => cliente.from('ubicacion').select(CAMPOS_UBICACION)
     .eq('sucursal_id', sucursalId).eq('excluye_disponible', false).eq('activo', true).order('id'));
 }

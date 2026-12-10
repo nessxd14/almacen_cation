@@ -1,9 +1,10 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useMemo, useState, useCallback } from "react";
 import { supabase } from "../supabaseClient";
 import { SucursalContext } from "./sucursalContext";
 import { sucursalActivaSegunPerfil } from "./control";
 import { useAuth } from "./useAuth";
 import { elegirSucursalDisponible, estadoCargaSucursales } from "./cargaSucursales";
+import { esperarCatalogo, iniciarCatalogoLocal, sucursalesFisicas, useCatalogo } from "./catalogo";
 
 const STORAGE_KEY = "wms_sucursal_activa";
 
@@ -26,7 +27,8 @@ export function SucursalProvider({ children }) {
   const usuarioId = !cargandoAuth && usuario?.activo !== false ? usuario?.id ?? null : null;
   const [consulta, setConsulta] = useState(null);
   const [intento, setIntento] = useState(0);
-  const { sucursales, cargando, error } = estadoCargaSucursales(usuarioId, intento, consulta);
+  const { version: versionCatalogo } = useCatalogo();
+  const { sucursales, cargando, error } = useMemo(() => estadoCargaSucursales(usuarioId, intento, consulta), [usuarioId, intento, consulta]);
   const [sucursalElegidaId, setSucursalElegidaIdState] = useState(() => {
     if (typeof localStorage === "undefined") return null;
     const guardada = Number(localStorage.getItem(STORAGE_KEY));
@@ -48,20 +50,28 @@ export function SucursalProvider({ children }) {
     // sesión devuelve una lista vacía con RLS y dejaba el selector sin opciones.
     if (!usuarioId) return;
     let vigente = true;
-    supabase
-      .from("sucursal")
-      .select("id, nombre, tipo, control_stock_default")
-      .neq("tipo", "virtual")
-      .order("id")
+    iniciarCatalogoLocal();
+    esperarCatalogo()
+      .then(local => (local
+        ? { data: sucursalesFisicas(local), error: null }
+        // Network path, kept for one release behind VITE_CATALOGO_LOCAL=0.
+        : supabase
+          .from("sucursal")
+          .select("id, nombre, tipo, control_stock_default")
+          .neq("tipo", "virtual")
+          .order("id")))
       .then(({ data, error }) => {
         if (!vigente) return;
         if (error) console.error("cargar sucursales falló:", error);
-        setConsulta({ usuarioId, intento, data, error });
+        // A catalog change elsewhere (a product edit) must not hand out a new array when
+        // the branches did not change: screens use `sucursales` as an effect dependency.
+        setConsulta(prev => (prev && !error && !prev.error && prev.usuarioId === usuarioId && prev.intento === intento
+          && JSON.stringify(prev.data) === JSON.stringify(data) ? prev : { usuarioId, intento, data, error }));
       }, (error) => {
         if (vigente) setConsulta({ usuarioId, intento, data: null, error });
       });
     return () => { vigente = false; };
-  }, [usuarioId, intento]);
+  }, [usuarioId, intento, versionCatalogo]);
 
   const reintentarSucursales = useCallback(() => setIntento(n => n + 1), []);
 

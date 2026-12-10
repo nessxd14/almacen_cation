@@ -28,6 +28,7 @@ import { esLibro, lineaLibro, aplicarFiltroLibros } from "./lib/libros";
 import EtiquetaInternaChip from "./EtiquetaInternaChip";
 import { ETIQUETAS_INTERNAS, SIN_ETIQUETA, claveEtiqueta } from "./lib/etiquetaInterna";
 import { ICONOS_ETIQUETA } from "./lib/iconosEtiqueta";
+import { esperarCatalogo, isbnPorProducto } from "./lib/catalogo";
 
 // Nombres de categoría de libro (id -> nombre), cargados una vez en CatalogoApp.
 const CategoriasLibroContext = createContext(new Map());
@@ -41,6 +42,13 @@ const SELECT_PRODUCTO = "id, nombre, sku_interno, marca, unidad_base, precio_bas
 async function cargarIsbn(libros) {
   const ids = libros.filter(esLibro).map(p => p.id);
   if (ids.length === 0) return;
+  const local = await esperarCatalogo();
+  const mapa = local ? isbnPorProducto(local, ids) : await isbnPorProductoRed(ids);
+  for (const p of libros) if (esLibro(p)) p.isbn = mapa.get(p.id) || null;
+}
+
+// Network path, kept for one release behind VITE_CATALOGO_LOCAL=0.
+async function isbnPorProductoRed(ids) {
   const { data } = await supabase
     .from("presentacion")
     .select("producto_id, identificador(valor, tipo)")
@@ -51,7 +59,7 @@ async function cargarIsbn(libros) {
     const barra = (r.identificador || []).find(i => i.tipo === "barra");
     if (barra) mapa.set(r.producto_id, barra.valor);
   }
-  for (const p of libros) if (esLibro(p)) p.isbn = mapa.get(p.id) || null;
+  return mapa;
 }
 
 // Marca "Libro" + "Categoría · Editorial" + ISBN para las tarjetas/filas de libros.

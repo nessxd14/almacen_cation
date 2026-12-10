@@ -7,6 +7,7 @@ import { useSucursal } from './lib/useSucursal';
 import { useAppNav } from './lib/useAppNav';
 import { etiquetaUbicacion } from './lib/ubicacionTexto';
 import { useTrabajoEnCurso } from './lib/trabajoEnCurso';
+import { catalogoConteo, esperarCatalogo, useCatalogo } from './lib/catalogo';
 import { abrirColaConteo, dispositivoConteo, operarConteo, sincronizarCaptura, fotoConteoControlado, formatoCantidadConteo as fmt, requiereReconteo, pendientesConteoAnterior, respaldarConteoAnterior } from './lib/conteoControlado';
 import CapturaConteo, { BuscarPresentacionConteo } from './CapturaConteo';
 import './conteo-controlado.css';
@@ -16,6 +17,16 @@ const fecha = iso => new Date(iso).toLocaleString('es-BO', { timeZone: 'America/
 const activa = s => ['CAPTURA', 'REVISION'].includes(s.estado);
 const accionesHistorial = { crear: 'Conteo iniciado', tomar_ronda: 'Ronda asignada', capturar: 'Captura registrada', anular_captura: 'Captura anulada', catalogar: 'Artículo vinculado', finalizar_ronda: 'Ronda finalizada', resolver: 'Producto aprobado', aplicar: 'Conteo aplicado', cancelar: 'Conteo cancelado' };
 
+// Network path, kept for one release behind VITE_CATALOGO_LOCAL=0 (and when the local catalog is unavailable).
+async function cargarCatalogoConteoRed(sucursalId) {
+  const [ubicaciones, presentaciones, identificadores] = await Promise.all([
+    fetchAll(() => supabase.from('ubicacion').select('id,codigo_zona,estante,nivel,compartimiento,sucursal_id,excluye_disponible').eq('sucursal_id', sucursalId).eq('excluye_disponible', false).eq('activo', true).order('id')),
+    fetchAll(() => supabase.from('presentacion').select('id,producto_id,nombre,factor_unidad_base,es_base,activo,producto(id,nombre,sku_interno,marca,unidad_base)').eq('activo', true).order('id')),
+    fetchAll(() => supabase.from('identificador').select('presentacion_id,valor').eq('activo', true).order('id')),
+  ]);
+  return { ubicaciones, presentaciones, identificadores };
+}
+
 export default function ConteoControlado({ revision = false }) {
   const usuario = useUsuarioActual();
   const { sucursalActivaId } = useSucursal();
@@ -24,6 +35,7 @@ export default function ConteoControlado({ revision = false }) {
 
 function Workspace({ usuario, sucursalId, revision }) {
   const { conteoPrefill, setConteoPrefill } = useAppNav();
+  const { version: versionCatalogo } = useCatalogo();
   const [catalogo, setCatalogo] = useState(null), [init, setInit] = useState(null);
   const [sesiones, setSesiones] = useState([]), [anteriores, setAnteriores] = useState(0);
   const [pendientesAnteriores, setPendientesAnteriores] = useState([]), [avisoAnterior, setAvisoAnterior] = useState('');
@@ -51,11 +63,8 @@ function Workspace({ usuario, sucursalId, revision }) {
     let vigente = true, cola;
     async function iniciar() {
       try {
-        const [ubicaciones, presentaciones, identificadores] = await Promise.all([
-          fetchAll(() => supabase.from('ubicacion').select('id,codigo_zona,estante,nivel,compartimiento,sucursal_id,excluye_disponible').eq('sucursal_id', sucursalId).eq('excluye_disponible', false).eq('activo', true).order('id')),
-          fetchAll(() => supabase.from('presentacion').select('id,producto_id,nombre,factor_unidad_base,es_base,activo,producto(id,nombre,sku_interno,marca,unidad_base)').eq('activo', true).order('id')),
-          fetchAll(() => supabase.from('identificador').select('presentacion_id,valor').eq('activo', true).order('id')),
-        ]);
+        const local = await esperarCatalogo();
+        const { ubicaciones, presentaciones, identificadores } = local ? catalogoConteo(local, sucursalId) : await cargarCatalogoConteoRed(sucursalId);
         cola = await abrirColaConteo();
         const dispositivo = dispositivoConteo();
         if (vigente) { setCatalogo({ ubicaciones, presentaciones, identificadores, sucursalId }); setInit({ cola, dispositivo }); }
@@ -70,6 +79,15 @@ function Workspace({ usuario, sucursalId, revision }) {
     const timer = setTimeout(() => { void listar().catch(e => setError(e.message)); }, 0);
     return () => clearTimeout(timer);
   }, [listar]);
+  // Catalog changed (saved here or in another tab): refresh the lists without reopening the queue.
+  useEffect(() => {
+    if (versionCatalogo == null) return;
+    let vigente = true;
+    void esperarCatalogo().then(local => {
+      if (vigente && local) setCatalogo(prev => (prev ? { ...catalogoConteo(local, sucursalId), sucursalId } : prev));
+    });
+    return () => { vigente = false; };
+  }, [versionCatalogo, sucursalId]);
   useEffect(() => {
     const on = () => setOnline(true), off = () => setOnline(false);
     window.addEventListener('online', on); window.addEventListener('offline', off);
