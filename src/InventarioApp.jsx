@@ -13,6 +13,7 @@ import {
   ArrowUpDown, ArrowUp, ArrowDown, MapPin, SlidersHorizontal, ImageOff, ScanLine, ClipboardList, X,
 } from "lucide-react";
 import { etiquetaUbicacion as etiquetaComun } from "./lib/ubicacionTexto";
+import { esperarCatalogo, familiasDeProductos } from "./lib/catalogo";
 
 const UMBRAL_STORAGE_KEY = "wms_umbral_default";
 
@@ -214,6 +215,13 @@ export default function InventarioApp() {
     if (error) { console.error("resolver_identificador:", error); return; }
     const rows = Array.isArray(data) ? data : (data ? [data] : []);
     if (rows.length === 0) return;
+    const local = await esperarCatalogo();
+    if (local) {
+      const pres = local.presentaciones.get(Number(rows[0].presentacion_id));
+      const nombre = pres ? local.productos.get(pres.producto_id)?.nombre : null;
+      if (nombre) setBusqueda(nombre);
+      return;
+    }
     const { data: pres } = await supabase
       .from("presentacion")
       .select("producto:producto_id(nombre)")
@@ -284,8 +292,11 @@ export default function InventarioApp() {
     // quedó huérfano (sigue NULL en todo el catálogo), no se usa más acá.
     const ids = [...new Set(lista.map(f => f.producto_id))];
     if (ids.length > 0) {
+      const local = await esperarCatalogo();
       const [{ data: prods }, { data: ps }] = await Promise.all([
-        supabase.from("producto").select("id, familia_id, familia:familia_id(nombre)").in("id", ids),
+        local
+          ? { data: familiasDeProductos(local, ids) }
+          : supabase.from("producto").select("id, familia_id, familia:familia_id(nombre)").in("id", ids),
         supabase.from("producto_sucursal").select("producto_id, stock_min, control_stock")
           .eq("sucursal_id", sucursalActivaId).in("producto_id", ids),
       ]);

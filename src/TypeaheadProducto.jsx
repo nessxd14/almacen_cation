@@ -20,6 +20,9 @@ import { useState, useEffect, useId } from "react";
 import { Search } from "lucide-react";
 import { supabase } from "./supabaseClient";
 import { buscarAgrupado } from "./lib/operaciones";
+import { esperarCatalogo, productoPorId } from "./lib/catalogo";
+
+const CAMPOS_SELECCION = ["id", "nombre", "sku_interno", "marca", "unidad_base", "imagen_url"];
 
 export default function TypeaheadProducto({ value, onChange, onSeleccionar, placeholder, className = "", label = "Buscar producto", id }) {
   const [grupos, setGrupos] = useState([]);
@@ -66,11 +69,14 @@ export default function TypeaheadProducto({ value, onChange, onSeleccionar, plac
     // buscarAgrupado no trae marca/unidad_base (solo id/nombre/sku/atributos)
     // — se completa acá para que el consumidor reciba el mismo shape que
     // antes devolvía buscarProductos: {id, nombre, sku_interno, marca, unidad_base}.
-    const { data } = await supabase
-      .from("producto")
-      .select("id, nombre, sku_interno, marca, unidad_base, imagen_url")
-      .eq("id", v.producto_id)
-      .single();
+    const local = await esperarCatalogo();
+    const { data } = local
+      ? { data: productoPorId(local, v.producto_id, CAMPOS_SELECCION) }
+      : await supabase
+        .from("producto")
+        .select("id, nombre, sku_interno, marca, unidad_base, imagen_url")
+        .eq("id", v.producto_id)
+        .single();
     if (data) onSeleccionar(data);
   }
 
@@ -98,11 +104,14 @@ export default function TypeaheadProducto({ value, onChange, onSeleccionar, plac
     if (rows.length === 0) return false;
     const productosDistintos = [...new Set(rows.map(r => r.producto_id))];
     if (productosDistintos.length !== 1) return false; // código ambiguo: dejar que el usuario elija a mano
-    const { data: prod, error: errorProd } = await supabase
-      .from("producto")
-      .select("id, nombre, sku_interno, marca, unidad_base, imagen_url")
-      .eq("id", productosDistintos[0])
-      .single();
+    const local = await esperarCatalogo();
+    const { data: prod, error: errorProd } = local
+      ? { data: productoPorId(local, productosDistintos[0], CAMPOS_SELECCION), error: null }
+      : await supabase
+        .from("producto")
+        .select("id, nombre, sku_interno, marca, unidad_base, imagen_url")
+        .eq("id", productosDistintos[0])
+        .single();
     if (errorProd) { console.error("producto:", errorProd); setErrorResolver("No se pudo resolver el código"); return false; }
     if (!prod) return false;
     setGrupos([]);

@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { fetchConAvisoCatalogo } from './lib/catalogoEscrituras';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -9,4 +10,5 @@ if (!supabaseUrl || !supabaseAnonKey) {
   );
 }
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey);
+// Successful catalog writes trigger a local catalog sync (lib/catalogoEscrituras.js).
+export const supabase = createClient(supabaseUrl, supabaseAnonKey, { global: { fetch: fetchConAvisoCatalogo() } });

@@ -26,6 +26,8 @@ import {consultarStockSistema} from './stockOperacion';
 
 import { supabase } from "../supabaseClient";
 import { sanearFiltro } from "./filtroTexto";
+import { fetchAll } from "./fetchAll";
+import { buscarProductosLocal, contiene, esperarCatalogo } from "./catalogo";
 import { etiquetaUbicacion } from "./ubicacionTexto";
 
 const uuid = () =>
@@ -48,6 +50,8 @@ export const labelUbicacion = (u, { nombreSucursal } = {}) => {
 export async function buscarProductos(q) {
   const texto = sanearFiltro(q);
   if (!texto) return [];
+  const local = await esperarCatalogo();
+  if (local) return buscarProductosLocal(local, texto);
   const { data, error } = await supabase
     .from("producto")
     .select("id, nombre, sku_interno, unidad_base")
@@ -76,7 +80,51 @@ export async function buscarProductos(q) {
 export async function buscarAgrupado(q) {
   const texto = sanearFiltro(q);
   if (!texto) return [];
+  const local = await esperarCatalogo();
+  return agruparVariantes(local ? await variantesAgrupadasLocal(local, texto) : await variantesAgrupadasRed(texto));
+}
 
+// Steps 1-3 from the local catalog; only the attributes (not in the snapshot) go to the network.
+async function variantesAgrupadasLocal(v, texto) {
+  const directos = [...v.productos.values()]
+    .filter(p => p.activo === true && (contiene(p.nombre, texto) || contiene(p.sku, texto) || contiene(p.marca, texto)))
+    .sort((a, b) => a.id - b.id).slice(0, 200);
+  const familiaIds = new Set(directos.filter(p => p.familia_id != null).map(p => p.familia_id));
+  for (const f of [...v.familias.values()].sort((a, b) => a.id - b.id)) {
+    if (contiene(f.nombre, texto)) familiaIds.add(f.id);
+  }
+  const sueltos = new Set(directos.filter(p => p.familia_id == null).map(p => p.id));
+  if (familiaIds.size === 0 && sueltos.size === 0) return [];
+  const variantes = [...v.productos.values()]
+    .filter(p => p.activo === true && (familiaIds.has(p.familia_id) || sueltos.has(p.id)))
+    .sort((a, b) => a.id - b.id).slice(0, 200);
+  const atributos = await atributosDeProductos(variantes.map(p => p.id));
+  return variantes.map(p => ({
+    id: p.id, nombre: p.nombre, sku_interno: p.sku ?? null, familia_id: p.familia_id ?? null, imagen_url: p.imagen_url ?? null,
+    familia: p.familia_id != null && v.familias.has(p.familia_id) ? { id: p.familia_id, nombre: v.familias.get(p.familia_id).nombre } : null,
+    producto_atributo: atributos.get(p.id) ?? [],
+  }));
+}
+
+async function atributosDeProductos(ids) {
+  const mapa = new Map();
+  if (ids.length === 0) return mapa;
+  try {
+    const filas = await fetchAll(() => supabase.from("producto_atributo")
+      .select("producto_id, atributo_valor_id, atributo_valor:atributo_valor_id(valor, atributo:atributo_id(nombre))")
+      .in("producto_id", ids).order("producto_id").order("atributo_valor_id"));
+    for (const f of filas) {
+      if (!mapa.has(f.producto_id)) mapa.set(f.producto_id, []);
+      mapa.get(f.producto_id).push({ atributo_valor: f.atributo_valor });
+    }
+  } catch (error) {
+    console.error("buscarAgrupado (atributos) falló:", error);
+  }
+  return mapa;
+}
+
+// Network path, kept for one release behind VITE_CATALOGO_LOCAL=0.
+async function variantesAgrupadasRed(texto) {
   // 1. Productos que matchean directo por nombre/SKU/marca (para saber a
   //    qué familias pertenecen y qué productos sueltos entran).
   const { data: directos, error: errDirectos } = await supabase
@@ -122,10 +170,13 @@ export async function buscarAgrupado(q) {
     .or(orParts.join(","))
     .limit(200);
   if (errVariantes) console.error("buscarAgrupado (variantes) falló:", errVariantes);
+  return variantes || [];
+}
 
+function agruparVariantes(variantes) {
   // Agrupar en JS por familia_id (o por producto_id si no tiene familia).
   const grupos = new Map();
-  for (const p of variantes || []) {
+  for (const p of variantes) {
     const atributos = (p.producto_atributo || [])
       .filter(pa => pa.atributo_valor)
       .map(pa => ({ atributo: pa.atributo_valor.atributo?.nombre, valor: pa.atributo_valor.valor }));
