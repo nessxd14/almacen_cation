@@ -82,7 +82,16 @@ const migracion = leer("../migrations/2026-12-09_gemelo_tienda.sql");
 await db.exec(migracion);
 await db.exec(leer("../migrations/2026-12-10_en_tienda_reportes.sql"));
 await db.exec(leer("../migrations/2026-12-10_tareas_reposicion_tienda.sql"));
+const verificadorAsignacion = leer("../migrations/2026-12-11_VERIFICAR_asignacion_muebles.sql");
+const estadoAntesAsignacion = (await db.query(verificadorAsignacion)).rows;
+assert.ok(estadoAntesAsignacion.filter(x => x.migracion === "prerrequisito").every(x => x.existe),
+  "el verificador debe marcar todos los prerrequisitos como existentes antes de la migración");
+assert.ok(estadoAntesAsignacion.filter(x => x.migracion === "asignacion_muebles").every(x => !x.existe),
+  `el verificador debe marcar toda la migración nueva como pendiente antes de aplicarla: ${JSON.stringify(estadoAntesAsignacion.filter(x => x.migracion === "asignacion_muebles" && x.existe))}`);
 await db.exec(leer("../migrations/2026-12-11_asignacion_muebles_reponedor.sql"));
+const estadoDespuesAsignacion = (await db.query(verificadorAsignacion)).rows;
+assert.ok(estadoDespuesAsignacion.every(x => x.existe),
+  `el verificador debe marcar todo como existente tras la migración: ${JSON.stringify(estadoDespuesAsignacion.filter(x => !x.existe))}`);
 
 const como = (id) => db.query("select set_config('request.jwt.claim.sub', $1, false)", [id]);
 const uno = async (sql, params) => Object.values((await db.query(sql, params)).rows[0])[0];
@@ -478,5 +487,32 @@ assert.ok(expuestas.length >= 30);
 for (const { firma } of expuestas) {
   assert.equal(await uno("select has_function_privilege('anon', $1, 'execute')", [firma]), false, firma);
 }
+
+// Ensayo SQL reutilizable: simula usuarios y operaciones, pero su error final revierte el bloque.
+await db.exec("create or replace function tienda_turno_actual() returns text language sql stable as $$ select 'MANANA'::text $$");
+const ensayoAsignacion = leer("../migrations/2026-12-11_ENSAYO_asignacion_muebles.sql");
+await assert.rejects(db.exec(ensayoAsignacion), (error) => {
+  assert.match(error.message, /ENSAYO asignación muebles/);
+  assert.match(error.message, /OK: sector creado/);
+  assert.match(error.message, /OK: turno asignado y plantilla aplicada/);
+  assert.match(error.message, /OK: tienda_mi_mueble visible/);
+  assert.match(error.message, /OK: ruteo asignado y pool a los 15 minutos/);
+  assert.match(error.message, /OK: conteo cíclico materializado, tomado y enviado/);
+  assert.match(error.message, /OK: indicadores consultados por supervisión/);
+  assert.match(error.message, /OK: stock_actual sin cambios/);
+  assert.match(error.message, /OK: Kardex sin cambios/);
+  assert.match(error.message, /sector creado/);
+  assert.match(error.message, /turno asignado y plantilla aplicada/);
+  assert.match(error.message, /tienda_mi_mueble visible/);
+  assert.match(error.message, /ruteo asignado y pool a los 15 minutos/);
+  assert.match(error.message, /conteo cíclico materializado, tomado y enviado/);
+  assert.match(error.message, /indicadores consultados por supervisión/);
+  assert.match(error.message, /stock_actual sin cambios/);
+  assert.match(error.message, /Kardex sin cambios/);
+  assert.doesNotMatch(error.message, /FALLA:/);
+  return true;
+});
+assert.equal(Number(await uno("select count(*) from tienda_sector where nombre like 'ENSAYO asignación %'")), 0,
+  "el RAISE final revierte los objetos del ensayo");
 
 console.log(`gemelo-tienda: OK (${expuestas.length} funciones)`);
