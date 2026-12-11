@@ -29,9 +29,19 @@ export default function TareasReposicionTienda({ usuario, compacto = false }) {
     try {
       const data = await rpc('tienda_tareas_listar');
       const next = data?.tareas || [];
-      if (previous.current.some(old => old.tomada_por === usuario?.id && ['TOMADA', 'CONFIRMADO'].includes(old.estado) && next.some(t => t.id === old.id && t.estado === 'DISPONIBLE'))) setAviso('Tu tarea se liberó por inactividad. Puedes volver a tomarla.');
+      if (previous.current.some(old =>
+        old.tomada_por === usuario?.id && ['TOMADA', 'CONFIRMADO'].includes(old.estado) &&
+        next.some(t => t.id === old.id &&
+          (t.estado === 'DISPONIBLE' || (t.tomada_por && t.tomada_por !== usuario?.id)))
+      )) setAviso('Tu tarea se liberó. Revisa las disponibles para volver a tomarla.');
       previous.current = next;
-      setTareas(next); setReposiciones(data?.reposiciones_abiertas || []); setIndicadores(data?.indicadores || null);
+      const ahora = Date.now();
+      setTareas(next.map(t => ({
+        ...t,
+        recibidaEn: ahora,
+        liberaEn: ahora + Math.max(0, Number(t.segundos_para_liberar ?? 0)) * 1000,
+      })));
+      setReposiciones(data?.reposiciones_abiertas || []); setIndicadores(data?.indicadores || null);
       setUbicacionTienda({ sucursalId: data?.sucursal_tienda_id ?? null, pisoId: data?.piso_id ?? null }); setError('');
     }
     catch (e) { setError(e.message); }
@@ -65,6 +75,7 @@ export default function TareasReposicionTienda({ usuario, compacto = false }) {
       <span><b>{Number(indicadores?.agotados ?? agotados)}</b> agotados</span><span><b>{Number(indicadores?.bajo_minimo ?? bajoMinimo)}</b> bajo mínimo</span><span><b>{Number(indicadores?.en_revision ?? abiertas.filter(t => t.estado === 'TOMADA').length)}</b> en revisión</span>
       <span><b>{Number(indicadores?.reposicion_pedida ?? new Set(reposiciones.map(r => r.producto_id)).size)}</b> reposición pedida</span><span><b>{Number(indicadores?.diferencias ?? diferencias.length)}</b> diferencias</span>
     </div>}
+    {esSupervisor && <IndicadoresReponedor />}
     {error && <p role="alert" className="om-aviso om-error">{error}</p>}{aviso && <p role="status" className="om-aviso">{aviso}</p>}
     {!esSupervisor && <>
       <h3>Mis tareas</h3>{tareas.filter(t => ['TOMADA', 'CONFIRMADO', 'PEDIDA'].includes(t.estado) && t.tomada_por === usuario?.id).map(t => <Tarea key={t.id} t={t} ocupado={ocupado} count={conteos[t.id] ?? ''} setCount={v => setConteos(x => ({ ...x, [t.id]: v }))} accion={accion} usuarioId={usuario?.id} />)}
@@ -107,32 +118,60 @@ export default function TareasReposicionTienda({ usuario, compacto = false }) {
   </section>;
 }
 
-function Tarea({ t, ocupado, count, setCount, accion, usuarioId }) {
+function IndicadoresReponedor() {
+  const hoy = new Date().toLocaleDateString('en-CA');
+  const [desde, setDesde] = useState(hoy);
+  const [hasta, setHasta] = useState(hoy);
+  const [filas, setFilas] = useState([]);
+  const [error, setError] = useState('');
+  const [cargando, setCargando] = useState(false);
+  async function consultar() {
+    setCargando(true); setError('');
+    try { setFilas(await rpc('tienda_reponedor_indicadores', { p_desde: desde, p_hasta: hasta }) || []); }
+    catch (e) { setError(e.message); }
+    finally { setCargando(false); }
+  }
+  return <details className="om-gestion"><summary>Rendimiento por reponedor</summary>
+    <div className="om-input-row"><label>Desde<input type="date" value={desde} onChange={e => setDesde(e.target.value)} /></label><label>Hasta<input type="date" value={hasta} onChange={e => setHasta(e.target.value)} /></label></div>
+    <button type="button" className="om-secondary om-wide" disabled={cargando || !desde || !hasta} onClick={() => void consultar()}>{cargando ? 'Consultando…' : 'Ver indicadores'}</button>
+    {error && <p role="alert" className="om-error-text">{error}</p>}
+    {filas.map((f, index) => <article className="om-pedido" key={`${f.reponedor_id}:${f.mueble_id}:${index}`}><b>{f.nombre || f.reponedor_id}</b><p>{f.sector || 'Sin sector'} · {f.mueble_id ? `Mueble #${f.mueble_id}` : 'Sin mueble'}</p><p>Tomadas {f.tomadas || 0} · completadas {f.completadas || 0} · al pool {f.escaladas || 0}</p><p>Conteos {f.conteos_realizados || 0} · vencidos {f.conteos_vencidos || 0}</p><p>Diferencias {f.diferencias || 0} · reposiciones {f.reposiciones || 0}</p><p>Mediana toma {f.mediana_tomar == null ? '—' : `${Math.round(f.mediana_tomar / 60)} min`} · completar {f.mediana_completar == null ? '—' : `${Math.round(f.mediana_completar / 60)} min`}</p></article>)}
+    {!filas.length && !error && <p className="om-muted">Elige un rango y consulta para ver resultados.</p>}
+  </details>;
+}
+
+function Tarea({ t, ocupado, count, setCount, accion }) {
   const [sugerida, setSugerida] = useState(null);
-  const lastTouch = useRef(0);
-  const [segundosRestantes, setSegundosRestantes] = useState(Number(t.segundos_para_liberar || 900));
+  const lastTouch = useRef(null);
+  const [reloj, setReloj] = useState(() => ({ ahora: Date.now(), tarea: null, liberaEn: null }));
   const actividad = useCallback(() => {
     const now = Date.now();
-    if (now - lastTouch.current < 60000) return;
+    if (lastTouch.current !== null && now - lastTouch.current < 60000) return;
     lastTouch.current = now;
-    setSegundosRestantes(900);
-    void rpc('tienda_tarea_actividad', { p_tarea_id: t.id }).catch(() => {});
-  }, [t.id]);
+    void rpc('tienda_tarea_actividad', { p_tarea_id: t.id }).then(() => {
+      setReloj({ ahora: Date.now(), tarea: t, liberaEn: now + 900000 });
+    }).catch(() => {});
+  }, [t]);
   useEffect(() => {
-    if (['TOMADA', 'CONFIRMADO'].includes(t.estado) && t.tomada_por === usuarioId) actividad();
-    const timer = window.setInterval(() => setSegundosRestantes(s => Math.max(0, s - 1)), 1000);
+    const timer = window.setInterval(() => {
+      setReloj(r => ({ ...r, ahora: Date.now() }));
+    }, 30000);
     return () => window.clearInterval(timer);
-  }, [actividad, t.estado, t.tomada_por, usuarioId]);
+  }, []);
   const factor = Math.max(1, Number(t.presentacion_factor) || 1);
   const recomendada = sugerenciaReposicionTarea({ umbral: t.umbral, contado: t.cantidad_contada, almacen: t.stock_almacen, factor });
-  const minutos = Math.ceil(Math.max(0, segundosRestantes) / 60);
+  const liberaEn = reloj.tarea === t ? reloj.liberaEn : t.liberaEn;
+  const ahora = Math.max(reloj.ahora, t.recibidaEn);
+  const minutos = Math.ceil(Math.max(0, liberaEn - ahora) / 60000);
   const tocar = () => { actividad(); };
   const confirmar = () => void accion('tienda_tarea_contar', { p_tarea_id: t.id, p_cantidad: Number(count) }, resultado =>
     resultado === 'confirmado' ? 'Conteo confirmado. Puedes solicitar reposición.' : 'Hay una diferencia; un supervisor debe revisarla.');
   return <article className="om-pedido">
     <div className="om-section-title"><b>{t.nombre}</b><span className="om-badge">{t.estado === 'PEDIDA' ? 'Reposición pedida' : t.estado === 'CONFIRMADO' ? 'Conteo confirmado' : 'En revisión'}</span></div>
     <p>{t.sku || 'Sin código'} · {t.lugar || 'Sin ubicación de exhibición'}</p><p>Sistema: {t.stock_tienda} · Umbral: {t.umbral} ({t.umbral_origen})</p>
-    {['TOMADA','CONFIRMADO'].includes(t.estado) && <p role="status">Se libera en {minutos} min si no hay actividad.</p>}
+    {['TOMADA','CONFIRMADO'].includes(t.estado) && <p role="status">{minutos > 0
+      ? `Se libera en ${minutos} min si no hay actividad.`
+      : 'Plazo de inactividad agotado. Comprobando si la tarea sigue a tu cargo…'}</p>}
     {t.estado === 'PEDIDA' ? <p>Reposición pedida · traslado {t.traslado_abierto_numero || `#${t.solicitud_traslado_id || t.traslado_abierto_id}`}</p> : t.estado === 'CONFIRMADO' ? <>
       <p>Conteo confirmado: {t.cantidad_contada} · Sistema: {t.stock_sistema}</p>
       {t.traslado_abierto_id || t.solicitud_traslado_id ? <p>Reposición pedida · traslado {t.traslado_abierto_numero || `#${t.solicitud_traslado_id || t.traslado_abierto_id}`}</p> : <>

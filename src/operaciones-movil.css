@@ -68,3 +68,106 @@
 .om-tareas .om-badge{max-width:100%;white-space:normal}
 .om-tareas-compacto{border:1px solid var(--om-border);border-radius:14px;padding:14px;background:var(--om-surface-3)}
 @media(max-width:380px){.om-en-tienda{padding:12px 10px 28px}.om-en-tienda-inconsistencia{align-items:flex-start;flex-direction:column}.om-en-tienda-resultado{align-items:flex-start}.om-en-tienda-chip{max-width:52%}}
+
+/* Phase 3: readable state chips and touch targets in mobile task/count forms. */
+.om-estado-ok {
+  background: var(--om-success-bg);
+  color: var(--om-success-text);
+}
+.om-estado-bajo {
+  background: var(--om-warn-bg);
+  color: var(--om-warn-text);
+}
+.om-estado-agotado {
+  background: var(--om-danger-bg);
+  color: var(--om-danger-text);
+}
+.om-estado-sin-dato {
+  background: var(--om-surface-3);
+  color: var(--om-text-2);
+}
+.om-mi-mueble .om-en-tienda-header {
+  flex-wrap: wrap;
+}
+.om-mi-mueble .om-en-tienda-header > div {
+  flex: 1;
+}
+.om-mi-mueble .om-section-title {
+  flex-wrap: wrap;
+}
+.om-mi-mueble .om-en-tienda-actions {
+  flex-wrap: wrap;
+}
+.om-tareas input,
+.om-tareas select,
+.om-tareas textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 46px;
+}
+.om-tareas .om-input-row > label {
+  flex: 1 1 120px;
+  min-width: 0;
+}
+.om-tareas .om-input-row {
+  flex-wrap: wrap;
+}
+.om-tareas .om-gestion > summary {
+  min-height: 44px;
+  align-content: center;
+}
+
+/* Supervisor assignment dialog: single-column controls on phones. */
+.om-asignaciones,
+.om-asignaciones * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.om-asignaciones {
+  overflow-wrap: anywhere;
+}
+.om-asignaciones button,
+.om-asignaciones input,
+.om-asignaciones select {
+  min-height: 44px;
+  max-width: 100%;
+  font: inherit;
+}
+.om-asignaciones button {
+  white-space: normal;
+  touch-action: manipulation;
+}
+.om-asignaciones input:not([type='checkbox']),
+.om-asignaciones select {
+  width: 100%;
+}
+.om-asignaciones .om-back {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  flex: none;
+  color: #334155;
+  background: #fff;
+  border-color: #cbd5e1;
+}
+.om-asignacion-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+.om-asignacion-check input[type='checkbox'] {
+  width: 44px;
+  height: 44px;
+  flex: none;
+}
+@media (max-width: 639px) {
+  .om-asignaciones .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .om-asignaciones li > button {
+    width: 100%;
+  }
+}

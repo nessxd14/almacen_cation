@@ -9,6 +9,7 @@ import { horaCorta, listarTrasladosPiso, MENSAJE_NO_TRASLADO, seccionesTraslados
 import EscanerCodigo from './EscanerCodigo';
 import EnTienda from './EnTienda';
 import TareasReposicionTienda from './TareasReposicionTienda';
+import MiMuebleTienda from './MiMuebleTienda';
 import './operaciones-tema.css';
 import './operaciones-movil.css';
 
@@ -26,6 +27,7 @@ export default function ReponedorRetirar() {
   const [mensaje, setMensaje] = useState('');
   const [enTienda, setEnTienda] = useState(false);
   const [revisarTienda, setRevisarTienda] = useState(false);
+  const [miMueble, setMiMueble] = useState(false);
   const [tareasAbiertas, setTareasAbiertas] = useState(0);
   const vivo = useRef(true);
 
@@ -75,11 +77,13 @@ export default function ReponedorRetirar() {
   const abrir = t => navigate(rutaDocumentoMovil('traslado', t.id, true));
 
   if (enTienda) return <div className="om-app om-pedidos-ui"><EnTienda usuario={usuario} onVolver={() => setEnTienda(false)} /></div>;
+  if (miMueble) return <div className="om-app om-pedidos-ui"><MiMuebleTienda onVolver={() => setMiMueble(false)} onAbrirTarea={() => { setMiMueble(false); setRevisarTienda(true); }} /></div>;
   if (revisarTienda) return <div className="om-app om-pedidos-ui"><header className="om-header"><div><small>CATION · TIENDA</small><h1>Revisión de estantes</h1></div><button className="om-secondary" onClick={() => setRevisarTienda(false)}>Volver</button></header><TareasReposicionTienda usuario={usuario} /></div>;
   return <div className="om-app om-pedidos-ui">
     <header className="om-header"><div><small>CATION · ALMACÉN</small><h1>Retirar material</h1></div><button className="om-icon" onClick={signOut} aria-label="Cerrar sesión"><LogOut size={18} /></button></header>
     <div className="om-contexto"><span>{usuario.nombre} · reponedor{sucursal?.nombre ? ` · ${sucursal.nombre}` : ''}</span>{actualizado && <small>Actualizado {actualizado}</small>}</div>
     <main>
+      <button className="om-primary om-wide" onClick={() => setMiMueble(true)}>Mi mueble · {tareasAbiertas} tareas</button>
       <button className="om-primary om-wide om-revisar-tienda-entry" onClick={() => setRevisarTienda(true)}>Revisar en tienda <span className="om-badge">{tareasAbiertas}</span></button>
       <button className="om-secondary om-wide om-en-tienda-entry" onClick={() => setEnTienda(true)}>En tienda · reportar producto encontrado</button>
       <button className="om-primary om-wide" onClick={() => { setMensaje(''); setEscaner(true); }}><ScanLine size={20} /> Escanear QR del traslado</button>
