@@ -12,6 +12,7 @@ import { supabase } from "../../supabaseClient";
 import { useUsuarioActual } from "../../lib/useAuth";
 import { cantidad, conSigno, plural } from "../../lib/gemelo";
 import EnTienda from "../../EnTienda";
+import AsignacionesTienda from "./AsignacionesTienda";
 import {
   buscarEnTienda, buscarRanuraTienda, indiceProductos, lugarLibre, nombreTipoMueble, permisosTienda, qrTienda,
   ranurasMueble, resumenMuebleTienda, rpcTienda,
@@ -43,6 +44,7 @@ export default function GemeloTienda({ tablet, selector }) {
   const [ocupado, setOcupado] = useState(false);
   const [aviso, setAviso] = useState(null);
   const [panelEnTienda, setPanelEnTienda] = useState(false);
+  const [panelAsignaciones, setPanelAsignaciones] = useState(false);
   const enCurso = useRef(false);
 
   const pantalla = usePantallaCompleta(etiquetas !== null);
@@ -301,6 +303,7 @@ export default function GemeloTienda({ tablet, selector }) {
         )}
         {selector}
         {puedeRevisarReportes && <button type="button" className="flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 px-3 text-[13px] font-semibold text-slate-700 hover:bg-white" onClick={() => setPanelEnTienda(true)}>En tienda · Por validar</button>}
+        {puedeRevisarReportes && <button type="button" className="flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 px-3 text-[13px] font-semibold text-slate-700 hover:bg-white" onClick={() => setPanelAsignaciones(true)}>Sectores y reponedores</button>}
         <div className="flex flex-1 basis-60 items-center gap-3">
           <span className={`flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-slate-800 text-white ${pantalla.activa ? "max-sm:hidden" : ""}`}><Store size={21} aria-hidden="true" /></span>
           <div>
@@ -350,6 +353,7 @@ export default function GemeloTienda({ tablet, selector }) {
       {panelEnTienda && <div role="dialog" aria-modal="true" aria-label="Reportes En tienda" className="fixed inset-0 z-[80] overflow-y-auto bg-white">
         <EnTienda usuario={usuario} onVolver={() => setPanelEnTienda(false)} />
       </div>}
+      {panelAsignaciones && <AsignacionesTienda onCerrar={() => setPanelAsignaciones(false)} />}
 
       <div className="gemelo-panel flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2.5 text-[13px]" aria-label="Resumen de la tienda">
         <span><b className="gemelo-numero text-lg text-slate-800">{exhibidos}</b> <span className="text-slate-500">exhibidos</span></span>
