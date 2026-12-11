@@ -7,6 +7,8 @@ import { useSucursal } from './lib/useSucursal';
 import { interpretarCodigoOperacion, rutaDocumentoMovil } from './lib/operacionesMovil';
 import { horaCorta, listarTrasladosPiso, MENSAJE_NO_TRASLADO, seccionesTrasladosPiso } from './lib/trasladosPiso';
 import EscanerCodigo from './EscanerCodigo';
+import EnTienda from './EnTienda';
+import TareasReposicionTienda from './TareasReposicionTienda';
 import './operaciones-tema.css';
 import './operaciones-movil.css';
 
@@ -22,6 +24,9 @@ export default function ReponedorRetirar() {
   const [actualizado, setActualizado] = useState('');
   const [escaner, setEscaner] = useState(false);
   const [mensaje, setMensaje] = useState('');
+  const [enTienda, setEnTienda] = useState(false);
+  const [revisarTienda, setRevisarTienda] = useState(false);
+  const [tareasAbiertas, setTareasAbiertas] = useState(0);
   const vivo = useRef(true);
 
   const cargar = useCallback(async () => {
@@ -29,6 +34,8 @@ export default function ReponedorRetirar() {
       const r = await listarTrasladosPiso(supabase);
       if (!vivo.current) return;
       setDatos(r); setError(''); setActualizado(horaCorta(new Date()));
+      const { data: tareas } = await supabase.rpc('tienda_tareas_listar');
+      if (vivo.current) setTareasAbiertas((tareas?.tareas || []).filter(t => ['DISPONIBLE', 'TOMADA', 'CONFIRMADO', 'DIFERENCIA'].includes(t.estado)).length);
     } catch (e) {
       if (vivo.current) setError(e.message);
     }
@@ -67,10 +74,14 @@ export default function ReponedorRetirar() {
   const { listo, todavia } = seccionesTrasladosPiso(datos?.traslados);
   const abrir = t => navigate(rutaDocumentoMovil('traslado', t.id, true));
 
+  if (enTienda) return <div className="om-app om-pedidos-ui"><EnTienda usuario={usuario} onVolver={() => setEnTienda(false)} /></div>;
+  if (revisarTienda) return <div className="om-app om-pedidos-ui"><header className="om-header"><div><small>CATION · TIENDA</small><h1>Revisión de estantes</h1></div><button className="om-secondary" onClick={() => setRevisarTienda(false)}>Volver</button></header><TareasReposicionTienda usuario={usuario} /></div>;
   return <div className="om-app om-pedidos-ui">
     <header className="om-header"><div><small>CATION · ALMACÉN</small><h1>Retirar material</h1></div><button className="om-icon" onClick={signOut} aria-label="Cerrar sesión"><LogOut size={18} /></button></header>
     <div className="om-contexto"><span>{usuario.nombre} · reponedor{sucursal?.nombre ? ` · ${sucursal.nombre}` : ''}</span>{actualizado && <small>Actualizado {actualizado}</small>}</div>
     <main>
+      <button className="om-primary om-wide om-revisar-tienda-entry" onClick={() => setRevisarTienda(true)}>Revisar en tienda <span className="om-badge">{tareasAbiertas}</span></button>
+      <button className="om-secondary om-wide om-en-tienda-entry" onClick={() => setEnTienda(true)}>En tienda · reportar producto encontrado</button>
       <button className="om-primary om-wide" onClick={() => { setMensaje(''); setEscaner(true); }}><ScanLine size={20} /> Escanear QR del traslado</button>
       {mensaje && <p role="alert" className="om-aviso om-error">{mensaje}</p>}
       {error && <p role="alert" className="om-aviso om-error">{error}</p>}

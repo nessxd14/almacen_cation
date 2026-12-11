@@ -109,6 +109,15 @@ export function sugerenciaReposicion({ stock_tienda: tienda, minimo, stock_almac
   return Math.max(0, Math.min(Math.ceil(base), Math.floor(Number(almacen) || 0)));
 }
 
+// Cantidad base para alcanzar 2×umbral, ajustada a presentaciones completas y
+// al stock real disponible. Traslados guardan cantidades base.
+export function sugerenciaReposicionTarea({ umbral, contado, almacen, factor = 1 }) {
+  const pack = Math.max(1, Number(factor) || 1);
+  const objetivo = Math.max(0, 2 * Number(umbral || 0) - Number(contado || 0));
+  const redondeada = Math.ceil(objetivo / pack) * pack;
+  return Math.min(redondeada, Math.floor(Number(almacen || 0) / pack) * pack);
+}
+
 const normalizar = (texto) => String(texto || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 // Busca en lo exhibido y en lo que tiene stock sin lugar. Un resultado por producto.

@@ -8,6 +8,7 @@ import { useAuth } from './lib/useAuth';
 import { useSucursal } from './lib/useSucursal';
 import EscanerCodigo from './EscanerCodigo';
 import ReponedorRetirar from './ReponedorRetirar';
+import EnTienda from './EnTienda';
 import CarritoTrasladoVirtual from './CarritoTrasladoVirtual';
 import RecepcionTrasladoVirtual from './RecepcionTrasladoVirtual';
 import CodigoDocumentoQr from './CodigoDocumentoQr';
@@ -46,11 +47,15 @@ export default function OperacionesMovilApp({ tipoDocumento = 'pedido' }) {
   const [params, setParams] = useSearchParams();
   const { usuario, signOut } = useAuth();
   const { sucursalActivaId, sucursales, puedeElegir, setSucursalActiva, cargando, error, reintentarSucursales } = useSucursal();
+  const [vistaEnTienda, setVistaEnTienda] = useState(false);
   if (usuario.rol === 'reponedor' && !id && tipoDocumento === 'pedido') return <ReponedorRetirar />;
   const sucursalSolicitada = idOperacion(params.get('sucursal'));
   const sucursalId = sucursalSolicitada || sucursalActivaId;
   const sucursal = sucursales.find(s => String(s.id) === String(sucursalId) && s.tipo !== 'virtual');
   const autorizada = ['carrito', 'traslado_virtual'].includes(tipoDocumento) || usuario.sucursalId == null || String(usuario.sucursalId) === String(sucursalId);
+  if (['admin', 'gerente', 'almacenero'].includes(usuario.rol) && !id && tipoDocumento === 'pedido' && vistaEnTienda) {
+    return <div className="om-app om-pedidos-ui"><EnTienda usuario={usuario} onVolver={() => setVistaEnTienda(false)} /></div>;
+  }
   function cambiarSucursal(valor) {
     setSucursalActiva(Number(valor));
     if (params.has('sucursal')) {
@@ -60,7 +65,7 @@ export default function OperacionesMovilApp({ tipoDocumento = 'pedido' }) {
   return <div className="om-app om-pedidos-ui">
     <header className="om-header">{id||tipoDocumento==='carrito' ? <Link to="/operaciones" className="om-back" aria-label="Volver a Operaciones"><ArrowLeft size={21} /></Link> : rolesAlmacen.has(usuario.rol) && <a href="/?tab=pedidos" className="om-back" aria-label="Ir a Almacén en escritorio"><LayoutDashboard size={21} /></a>}<div><small>CATION · ALMACÉN</small><h1>{tipoDocumento==='pedido'&&id?'Pedidos':'Operaciones'}</h1></div><button className="om-icon" onClick={signOut} aria-label="Cerrar sesión"><LogOut size={18} /></button></header>
     <div className="om-contexto"><span>{usuario.nombre}</span>{puedeElegir ? <label><span className="sr-only">Sucursal de operaciones</span><select aria-label="Sucursal de operaciones" value={sucursalId ?? ''} onChange={e => cambiarSucursal(e.target.value)} disabled={cargando}>{sucursales.filter(s => s.tipo !== 'virtual').map(s => <option key={s.id} value={s.id}>{s.nombre}</option>)}</select></label> : <strong>{autorizada ? sucursal?.nombre || 'Sin sucursal disponible' : 'Sucursal no autorizada'}</strong>}</div>
-    {!rolesOperacionesMovil.has(usuario.rol) ? <p className="om-aviso" role="alert">Tu perfil no tiene acceso a Operaciones. Un administrador puede habilitarte como almacenero u operario.</p> : id && !rolesAlmacen.has(usuario.rol) && !['carrito','traslado_virtual'].includes(tipoDocumento) ? <p className="om-aviso" role="alert">Tu perfil puede armar traslados para Tienda. Los pedidos y VTD los prepara Almacén.</p> : !autorizada ? <p className="om-aviso" role="alert">Esta preparación pertenece a otra sucursal. Tu perfil permite operar sólo en tu sucursal asignada.</p> : cargando ? <p role="status">Cargando sucursales…</p> : !sucursal || error ? <div className="om-aviso" role="alert">No se pudo obtener tu sucursal física.<button onClick={reintentarSucursales}>Reintentar</button></div> : id && !idOperacion(id) ? <p className="om-aviso" role="alert">El pedido indicado no es válido.</p> : tipoDocumento === 'carrito' ? <CarritoTrasladoVirtual key={`${usuario.id}:${id || 'nuevo'}`} carritoId={id || null} usuario={usuario} /> : <ContenidoOperacion key={`${usuario.id}:${tipoDocumento}:${sucursal.id}:${id || 'inicio'}:${params.get('preparacion') || ''}`} tipo={tipoDocumento} pedidoId={id || null} sucursal={sucursal} sucursales={sucursales} usuario={usuario} />}
+    {!rolesOperacionesMovil.has(usuario.rol) ? <p className="om-aviso" role="alert">Tu perfil no tiene acceso a Operaciones. Un administrador puede habilitarte como almacenero u operario.</p> : id && !rolesAlmacen.has(usuario.rol) && !['carrito','traslado_virtual'].includes(tipoDocumento) ? <p className="om-aviso" role="alert">Tu perfil puede armar traslados para Tienda. Los pedidos y VTD los prepara Almacén.</p> : !autorizada ? <p className="om-aviso" role="alert">Esta preparación pertenece a otra sucursal. Tu perfil permite operar sólo en tu sucursal asignada.</p> : cargando ? <p role="status">Cargando sucursales…</p> : !sucursal || error ? <div className="om-aviso" role="alert">No se pudo obtener tu sucursal física.<button onClick={reintentarSucursales}>Reintentar</button></div> : id && !idOperacion(id) ? <p className="om-aviso" role="alert">El pedido indicado no es válido.</p> : tipoDocumento === 'carrito' ? <CarritoTrasladoVirtual key={`${usuario.id}:${id || 'nuevo'}`} carritoId={id || null} usuario={usuario} /> : <>{['admin', 'gerente', 'almacenero'].includes(usuario.rol) && !id && tipoDocumento === 'pedido' && <button type="button" className="om-secondary om-wide om-en-tienda-entry" onClick={() => setVistaEnTienda(true)}>En tienda · revisar reportes</button>}<ContenidoOperacion key={`${usuario.id}:${tipoDocumento}:${sucursal.id}:${id || 'inicio'}:${params.get('preparacion') || ''}`} tipo={tipoDocumento} pedidoId={id || null} sucursal={sucursal} sucursales={sucursales} usuario={usuario} /></>}
   </div>;
 }
 

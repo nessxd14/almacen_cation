@@ -5,7 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { seccionesTrasladosPiso } from './lib/trasladosPiso';
 
-const mocks = vi.hoisted(() => ({ rpc: vi.fn(), codigo: '' }));
+const mocks = vi.hoisted(() => ({ rpc: vi.fn(), codigo: '', tareas: [], llamadasTareas: [] }));
 vi.mock('./supabaseClient', () => ({ supabase: { rpc: (...a) => mocks.rpc(...a) } }));
 vi.mock('./lib/useAuth', () => ({
   useAuth: () => ({ usuario: { id: 'u1', nombre: 'Josias', rol: 'reponedor', activo: true, sucursalId: 2 }, signOut: vi.fn() }),
@@ -46,7 +46,12 @@ async function montar() {
 beforeEach(() => {
   vi.clearAllMocks();
   ruta.mockClear();
-  mocks.rpc.mockResolvedValue({ data: { sucursal_id: 2, traslados }, error: null });
+  mocks.tareas = []; mocks.llamadasTareas = [];
+  mocks.rpc.mockImplementation(async (nombre, args) => {
+    if (nombre === 'tienda_tareas_listar') return { data: { tareas: mocks.tareas }, error: null };
+    if (nombre.startsWith('tienda_tarea_')) { mocks.llamadasTareas.push({ nombre, args }); return { data: nombre === 'tienda_tarea_contar' ? 'confirmado' : 84, error: null }; }
+    return { data: { sucursal_id: 2, traslados }, error: null };
+  });
   container = document.createElement('div'); document.body.append(container); root = createRoot(container);
 });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); });
@@ -55,7 +60,7 @@ describe('inicio «Retirar material»', () => {
   it('muestra cabecera, listo para retirar y todavía en alistado', async () => {
     await montar();
     const t = container.textContent;
-    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(mocks.rpc).toHaveBeenCalledWith('tienda_tareas_listar');
     expect(mocks.rpc).toHaveBeenCalledWith('traslados_piso', { p_dias: 14 });
     expect(t).toContain('Retirar material');
     expect(t).toContain('Josias · reponedor · Tienda');
