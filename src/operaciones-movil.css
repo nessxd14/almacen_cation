@@ -13,3 +13,58 @@
 .om-preparacion-rapida{border:1px solid var(--om-accent-border);border-radius:13px;background:var(--om-accent-soft);padding:15px;margin:15px 0}.om-preparacion-rapida h3{font-size:16px;margin:0 0 10px}.om-preparacion-rapida p{font-size:13px;margin:10px 0;line-height:1.5}.om-preparacion-rapida ul{list-style:none;padding:0}.om-preparacion-rapida li{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid var(--om-accent-border);padding:10px 0;font-size:12px}.om-preparacion-rapida summary{font-size:13px;padding:9px 0;cursor:pointer}.om-preparacion-rapida .om-input-row{flex-wrap:wrap}.om-preparacion-rapida .om-input-row button{flex:1}
 .om-evidencia input[type=file]{display:block;max-width:100%;margin:8px 0 16px}.om-evidencia-fotos{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}.om-evidencia-fotos figure{margin:0;min-width:0}.om-evidencia-fotos img{width:100%;height:140px;object-fit:contain;background:var(--om-surface-2);border-radius:8px}.om-evidencia-fotos button{width:100%;margin-top:6px}.om-evidencia-estado{padding:12px 0;border-top:1px solid var(--om-border)}.om-evidencia a{overflow-wrap:anywhere}
 .om-cantidad-pedido{display:grid;gap:12px;padding-top:14px;border-top:1px solid var(--om-border);margin-top:14px}.om-cantidad-pedido-campos{display:grid;grid-template-columns:minmax(90px,1fr) minmax(90px,1fr);align-items:end;gap:12px}.om-cantidad-pedido input,.om-cantidad-pedido select,.om-retiro-pedido input{min-height:48px;font-size:16px}.om-cantidad-pedido p{margin:0}.om-retiro-pedido ul{padding:0;list-style:none}.om-retiro-pedido li{display:grid;gap:5px;padding:12px 0;border-top:1px solid var(--om-border);font-size:13px}.om-retiro-pedido li span{color:var(--om-text-2)}
+
+/* En tienda: phone-first report, review and search flow. */
+.om-en-tienda{max-width:720px;width:100%;box-sizing:border-box;margin:0 auto;padding:12px 14px 32px;overflow-wrap:anywhere}
+.om-en-tienda *{box-sizing:border-box;min-width:0}
+.om-en-tienda-header{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.om-en-tienda-header>svg{flex:none;color:var(--om-accent)}
+.om-en-tienda-header h1{margin:0;font-size:22px;line-height:1.2}
+.om-en-tienda-header small{display:block;margin-top:4px;color:var(--om-text-3);font-size:12px}
+.om-en-tienda .om-back{display:grid;place-items:center;min-width:44px;min-height:44px;flex:none;text-decoration:none}
+.om-en-tienda .om-section-title h2,.om-en-tienda h2{font-size:18px;margin:0 0 12px}
+.om-en-tienda .om-section-title h2{margin:0}
+.om-en-tienda .om-section-title button,.om-en-tienda button{min-height:44px;touch-action:manipulation}
+.om-en-tienda-inconsistencia{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.om-en-tienda-inconsistencia p{margin-bottom:0}
+.om-en-tienda-paginacion{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.om-en-tienda-label{display:grid;gap:6px;margin:10px 0;font-size:13px}
+.om-en-tienda select,.om-en-tienda input,.om-en-tienda textarea{display:block;width:100%;min-height:46px;padding:10px;border:1px solid var(--om-border-strong);border-radius:10px;background:var(--om-surface);color:var(--om-text);font:inherit}
+.om-en-tienda textarea{min-height:78px;resize:vertical}
+.om-en-tienda-search{display:flex;align-items:center;gap:8px;margin-top:6px}
+.om-en-tienda-search svg{flex:none}
+.om-en-tienda-search input{flex:1}
+.om-en-tienda-resultados{display:grid;gap:6px;margin-top:8px}
+.om-en-tienda-resultado{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:52px;padding:8px 10px;text-align:left;background:var(--om-surface);border:1px solid var(--om-border);border-radius:10px;color:var(--om-text)}
+.om-en-tienda-resultado>span:first-child{display:grid;gap:3px}
+.om-en-tienda-resultado small,.om-en-tienda-seleccion small{display:block;color:var(--om-text-3);font-size:12px}
+.om-en-tienda-resultado:disabled{opacity:.78}
+.om-en-tienda-chip{display:inline-flex;align-items:center;justify-content:center;max-width:48%;padding:6px 8px;border-radius:8px;font-size:11px;font-weight:650;text-align:center;overflow-wrap:anywhere}
+.om-en-tienda-chip-libre{background:var(--om-success-bg);color:var(--om-success-text)}
+.om-en-tienda-chip-pendiente{background:var(--om-warn-bg);color:var(--om-warn-text)}
+.om-en-tienda-seleccion,.om-en-tienda-history-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.om-en-tienda-seleccion{padding:10px;border:1px solid var(--om-border);border-radius:10px;background:var(--om-surface)}
+.om-en-tienda-seleccion>div{display:grid;gap:3px;min-width:0}
+.om-en-tienda-form{scroll-margin-top:12px;margin-top:12px}
+.om-en-tienda-form>button{margin-top:10px}
+.om-en-tienda-actions{display:flex;gap:8px;margin-top:8px}
+.om-en-tienda-actions>*{flex:1}
+.om-en-tienda-historial{margin-top:24px}
+.om-en-tienda-historial .om-pedido{display:grid;gap:5px}
+.om-en-tienda-historial small{color:var(--om-text-3);font-size:12px}
+.om-en-tienda-entry{min-height:48px;margin:12px 0}
+.om-revisar-tienda-entry{min-height:52px;margin:10px 0;justify-content:space-between}
+.om-tareas{min-width:0;max-width:100%;overflow-wrap:anywhere;margin:18px 0}
+.om-tareas h3{margin:18px 0 8px;font-size:15px}
+.om-tareas .om-pedido{min-width:0;max-width:100%;padding:15px}
+.om-tareas button{min-height:44px;max-width:100%;white-space:normal}
+.om-tareas .om-section-title{min-width:0;flex-wrap:wrap}
+.om-tareas .om-section-title>b{min-width:0;overflow-wrap:anywhere}
+.om-tareas-indicadores{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 16px}
+.om-tareas-indicadores span{padding:8px 10px;border:1px solid var(--om-border);border-radius:10px;background:var(--om-surface);font-size:12px}
+.om-tareas-indicadores b{font-size:15px;margin-right:3px}
+.om-tareas-atajos{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.om-tareas button{min-height:46px;max-width:100%;white-space:normal}
+.om-tareas .om-badge{max-width:100%;white-space:normal}
+.om-tareas-compacto{border:1px solid var(--om-border);border-radius:14px;padding:14px;background:var(--om-surface-3)}
+@media(max-width:380px){.om-en-tienda{padding:12px 10px 28px}.om-en-tienda-inconsistencia{align-items:flex-start;flex-direction:column}.om-en-tienda-resultado{align-items:flex-start}.om-en-tienda-chip{max-width:52%}}

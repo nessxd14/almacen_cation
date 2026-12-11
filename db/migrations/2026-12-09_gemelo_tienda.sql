@@ -2,7 +2,7 @@
 --
 -- BLOQUEA EL PR: la vista «Tienda» del gemelo llama a estas RPC. Aplicar ANTES del merge.
 -- Requiere 2026-12-08_gemelo_digital.sql y 2026-12-08_gemelo_mejoras.sql (ya aplicadas).
--- NO APLICADA. La aplica Ness con el ritual: PASO 0, ensayo, laboratorio (VM) y producción.
+-- APLICADA 2026-12-10 (verificada con 2026-12-10_VERIFICAR_gemelo_tienda_y_en_tienda.sql).
 --
 -- ATENCIÓN: en el SQL Editor, BEGIN … ROLLBACK **no deshace de forma fiable**
 -- CREATE [OR REPLACE] FUNCTION. Ensayar este archivo en el laboratorio y detenerse
@@ -38,7 +38,7 @@
 --        to_regclass('public.exhibicion_hueco'), to_regclass('public.exhibicion_version');
 -- select p.oid::regprocedure::text from pg_proc p where p.proname like 'tienda\_%';
 --
--- Resultado en producción: PENDIENTE (lo corre Ness y lo anota aquí antes de aplicar).
+-- Resultado en producción: APLICADA 2026-12-10; verificación de prerrequisitos registrada en la migración de verificación.
 -- Si el punto 1 trae más de una ubicación activa de la Tienda, detenerse: esta migración
 -- toma PISO como la única ubicación de stock de la tienda.
 

@@ -134,7 +134,13 @@ function Workspace({ usuario, sucursalId, revision }) {
   const crear = async e => {
     e.preventDefault(); solicitud.current ??= crypto.randomUUID();
     const result = await ejecutar('crear', { ...form, ubicacion_id: Number(form.ubicacion_id), solicitud: solicitud.current }, null);
-    if (result) { setNueva(false); setConteoPrefill(null); solicitud.current = null; }
+    if (result) {
+      if (conteoPrefill?.tareaId && result?.sesion?.id) {
+        const { error } = await supabase.rpc('tienda_tarea_vincular_conteo', { p_tarea_id: conteoPrefill.tareaId, p_sesion_id: result.sesion.id });
+        if (error) setError(`El conteo se creó, pero no se pudo vincular a la tarea: ${error.message}`);
+      }
+      setNueva(false); setConteoPrefill(null); solicitud.current = null;
+    }
   };
   const cambiar = next => { solicitud.current = null; setForm(next); };
   const guardar = async (filas, foto, etiqueta, productoId) => {

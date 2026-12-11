@@ -20,6 +20,9 @@ const esquema = base.slice(base.indexOf("await db.exec(`") + "await db.exec(`".l
 
 const db = await PGlite.create();
 await db.exec(esquema);
+await db.exec(`create schema inventario_control;
+  create table inventario_control.sesion(id bigint primary key, ubicacion_id bigint, sucursal_id bigint, estado text);
+  create table inventario_control.producto(sesion_id bigint, producto_id bigint);`);
 await db.exec(`
   create table cliente (id bigint primary key, nombre text);
   create table pedido (id bigint primary key, numero text, referencia text, estado text, cliente_id bigint,
@@ -36,12 +39,17 @@ await db.exec(leer("../migrations/2026-12-08_gemelo_mejoras.sql"));
 // Tienda con su PISO, mínimos por sucursal y la solicitud de traslado vigente (resumida).
 await db.exec(`
   insert into sucursal values (2, 'Tienda');
+  alter table sucursal add column activo boolean not null default true;
+  alter table sucursal add column tipo text not null default 'fisica';
+  create table auth.users (id uuid primary key);
+  insert into auth.users (id) values ('${ADMIN}'), ('${ALMACENERO}'), ('${GERENTE}'), ('${REPONEDOR}'), ('${VENDEDOR}');
   insert into ubicacion (id, codigo_zona, sucursal_id) values (70, 'PISO', 2), (71, 'ESTANTE', 1);
   insert into perfil (id, nombre, rol, sucursal_id) values
     ('${REPONEDOR}', 'Rita', 'reponedor', 2), ('${VENDEDOR}', 'Vico', 'vendedor', 2);
   insert into producto (id, nombre, sku_interno, tipo) values
     (3, 'COLORES 12', 'COL-12', 'producto'), (4, 'LIBRO LECTURA', 'LIB-1', 'libro'), (5, 'GOMA', 'GOM-1', 'producto');
   insert into presentacion values (13, 3, 1, true), (14, 4, 1, true), (15, 5, 1, true);
+  alter table presentacion add column nombre text;
   create table producto_sucursal (producto_id bigint, sucursal_id bigint, se_vende boolean default true,
     control_stock text, stock_min numeric, punto_reorden numeric, primary key (producto_id, sucursal_id));
   insert into producto_sucursal (producto_id, sucursal_id, stock_min) values (1, 2, 10), (3, 2, 4), (4, 2, 2), (1, 1, 99);
@@ -51,11 +59,13 @@ await db.exec(`
   create table solicitud_traslado_linea (id bigint generated always as identity primary key, solicitud_id bigint not null,
     producto_id bigint not null, presentacion_id bigint, cantidad_presentacion numeric, cantidad_base numeric not null,
     estado text not null default 'POR_DESPACHAR');
+  create function traslado_autorizar(p_sucursal bigint,p_accion text) returns text language sql as $$ select 'fixture' $$;
   create function crear_solicitud_traslado(p_motivo text, p_lineas jsonb, p_usuario text default null,
     p_sucursal_origen_id bigint default 1, p_sucursal_destino_id bigint default 2, p_referencia text default null,
     p_nota text default null) returns bigint language plpgsql as $$
   declare v_id bigint; v_linea jsonb;
   begin
+    perform traslado_autorizar(p_sucursal_destino_id,'crear');
     insert into solicitud_traslado (motivo, sucursal_origen_id, sucursal_destino_id, referencia, nota, solicitado_por)
     values (p_motivo, p_sucursal_origen_id, p_sucursal_destino_id, p_referencia, p_nota, p_usuario) returning id into v_id;
     update solicitud_traslado set numero = 'TR-' || lpad(v_id::text, 4, '0') where id = v_id;
@@ -70,6 +80,8 @@ await db.exec(`
 `);
 const migracion = leer("../migrations/2026-12-09_gemelo_tienda.sql");
 await db.exec(migracion);
+await db.exec(leer("../migrations/2026-12-10_en_tienda_reportes.sql"));
+await db.exec(leer("../migrations/2026-12-10_tareas_reposicion_tienda.sql"));
 
 const como = (id) => db.query("select set_config('request.jwt.claim.sub', $1, false)", [id]);
 const uno = async (sql, params) => Object.values((await db.query(sql, params)).rows[0])[0];
@@ -119,6 +131,44 @@ const c223 = await ranura(c, 2, 2, 3);
 const c101 = await ranura(c, 1, 0, 1);
 const a02 = await ranura(a, 1, 0, 2);
 const a01 = await ranura(a, 1, 0, 1);
+
+// Reporte En tienda: rol, duplicados, aprobación idempotente y cero impacto en stock/Kardex.
+const stockAntesReportes = await stock();
+const kardexAntesReportes = await kardex();
+await como(VENDEDOR);
+await falla("select tienda_reportar_encontrado(5, $1, null, 2, 'lo vi')", [a01], /No tienes acceso a reportes/);
+await como(REPONEDOR);
+const reporte = Number(await uno("select tienda_reportar_encontrado(5, $1, null, 2, 'lo vi')", [a01]));
+await falla("select tienda_reportar_encontrado(5, null, $1, null, null)", [a], /Ya existe un reporte pendiente para ese producto/);
+assert.equal((await uno("select tienda_buscar_productos('GO')"))[0].estado_tienda, "reporte_pendiente");
+await como(ALMACENERO);
+await db.query("select tienda_resolver_reporte($1, 'aprobar', null, null)", [reporte]);
+await db.query("select tienda_resolver_reporte($1, 'aprobar', null, null)", [reporte]);
+assert.equal(await uno("select estado from exhibicion_reporte where id = $1", [reporte]), "Aprobado");
+assert.equal(Number(await uno("select count(*) from exhibicion_producto where producto_id = 5 and ranura_id = $1", [a01])), 1);
+assert.equal(await kardex(), kardexAntesReportes, "reportar/aprobar no cambia Kardex");
+assert.equal(await stock(), stockAntesReportes, "reportar/aprobar no cambia stock");
+assert.ok(!(await uno("select tienda_por_validar(100, 0)")).items.some(x => x.producto_id === 5), "el producto aprobado sale de Por validar");
+await como(GERENTE);
+assert.equal(Number(await uno("select jsonb_array_length(tienda_reportes_pendientes(100)->'historial')")), 1, "el historial conserva la decisión aprobada");
+assert.equal((await uno("select tienda_buscar_productos('GO')"))[0].estado_tienda, "exhibido");
+await como(REPONEDOR);
+const rechazo = Number(await uno("select tienda_reportar_encontrado(3, null, $1, null, null)", [a]));
+const porValidar = await uno("select tienda_por_validar(100, 0)");
+assert.equal(porValidar.items.find(x => x.producto_id === 3).reporte_pendiente_id, rechazo);
+assert.equal(porValidar.total, porValidar.items.length, "Por validar devuelve total y página de resultados");
+await db.query(`insert into exhibicion_reporte (producto_id, mueble_id, estado, reportado_por, resuelto_por, resuelto_en)
+  select 4, $1, 'Aprobado', '${REPONEDOR}', '${ADMIN}', now() + (n || ' seconds')::interval
+  from generate_series(1, 105) n`, [a]);
+const reportesSeparados = await uno("select tienda_reportes_pendientes(200)");
+assert.equal(reportesSeparados.total_pendientes, 1, "los reportes resueltos no ocultan pendientes antiguos");
+assert.equal(reportesSeparados.pendientes[0].id, rechazo, "la cola mantiene el pendiente aunque haya más de 100 resueltos nuevos");
+assert.equal(reportesSeparados.historial.length, 10, "el historial incluye solo las diez decisiones más recientes");
+await como(ADMIN);
+await db.query("select tienda_resolver_reporte($1, 'rechazar', 'No corresponde', null)", [rechazo]);
+assert.equal(await uno("select motivo_rechazo from exhibicion_reporte where id = $1", [rechazo]), "No corresponde");
+assert.equal((await uno("select tienda_buscar_productos('CO')")).length, 1);
+assert.deepEqual((await uno("select tienda_buscar_productos('C')")), [], "búsqueda exige dos caracteres");
 const codigos = (await gemelo()).muebles.flatMap((m) => m.lados).flatMap((l) => l.niveles).flatMap((n) => n.ranuras)
   .map((r) => r.codigo);
 assert.ok(codigos.includes("C2-2-3") && codigos.includes("C1-0-1") && codigos.includes("A-0-2"));
@@ -244,6 +294,7 @@ g = await gemelo();
 assert.ok(productosDe(g).find((p) => p.id === 1).ultimo_conteo_en, "la antigüedad del conteo sale del PISO");
 
 // ── En camino: la solicitud de traslado normal hacia la tienda ──
+await como(ADMIN);
 await db.query(`select crear_solicitud_traslado('REPOSICION', '[{"producto_id": 1, "cantidad_base": 15}]', 'Rita', 1, 2)`);
 g = await gemelo();
 assert.deepEqual(productosDe(g).find((p) => p.id === 1).en_camino, { numero: "TR-0001", cantidad: 15, solicitud_id: 1 });
@@ -268,6 +319,121 @@ for (const quien of [ADMIN, GERENTE, ALMACENERO, CAJERO, REPONEDOR, VENDEDOR]) {
 }
 await como("00000000-0000-0000-0000-000000000099");
 await falla("select tienda_gemelo()", [], /No tienes acceso al gemelo de la tienda/);
+
+// Tareas de reposición: materialización por lectura, toma exclusiva y reporte sin stock/Kardex.
+const REPONEDOR_2 = "00000000-0000-0000-0000-000000000007";
+await db.exec(`insert into auth.users(id) values ('${REPONEDOR_2}');
+  insert into perfil(id,nombre,rol,sucursal_id) values ('${REPONEDOR_2}','Rosa','reponedor',2);
+  update producto_sucursal set stock_min=20 where producto_id=3 and sucursal_id=2;
+  insert into producto_sucursal(producto_id,sucursal_id,stock_min) values (5,2,1)
+    on conflict (producto_id,sucursal_id) do update set stock_min=excluded.stock_min;`);
+await db.exec(`insert into presentacion(id,producto_id,nombre,factor_unidad_base,es_base,activo)
+  values (16,5,'Caja x10',10,false,true);
+  update producto_sucursal set stock_min=null where producto_id in (4,5) and sucursal_id=2;
+  insert into exhibicion_producto(producto_id,ranura_id) values (4,${a02}) on conflict do nothing;`);
+await db.query("insert into kardex_transacciones(producto_id,ubicacion_id,cantidad,tipo_movimiento) values (4,70,5,'ENTRADA'),(5,70,10,'ENTRADA')");
+await db.query("insert into kardex_transacciones(producto_id,ubicacion_id,cantidad,tipo_movimiento) values (3,71,20,'ENTRADA')");
+await como(REPONEDOR);
+await db.query("select tienda_tareas_materializar()");
+assert.equal(Number(await uno("select count(*) from tarea_reposicion_tienda where producto_id in (4,5)")), 0,
+  "stock igual al umbral (5 por defecto / pack 10) no crea tarea: la comparación es estrictamente menor");
+await db.query("insert into kardex_transacciones(producto_id,ubicacion_id,cantidad,tipo_movimiento) values (4,70,-1,'SALIDA'),(5,70,-1,'SALIDA')");
+await db.query("select tienda_tareas_materializar()");
+assert.deepEqual((await db.query("select producto_id,umbral::int,presentacion_factor::int from tarea_reposicion_tienda where producto_id in (4,5) order by producto_id")).rows,
+  [{ producto_id: 4, umbral: 5, presentacion_factor: 1 }, { producto_id: 5, umbral: 10, presentacion_factor: 10 }],
+  "sin stock_min usa max(5, presentación activa), guardado como base units");
+const tareaManual = Number(await uno("select id from tarea_reposicion_tienda where producto_id=4"));
+await db.query("select tienda_tarea_tomar($1)", [tareaManual]);
+await como(VENDEDOR);
+await falla("select tienda_tarea_liberar($1,'prueba')", [tareaManual], /Solo supervisores pueden liberar/);
+await como(ADMIN);
+await db.query("select tienda_tarea_liberar($1,'Reasignación de turno')", [tareaManual]);
+assert.equal(await uno("select estado from tarea_reposicion_tienda where id=$1", [tareaManual]), "DISPONIBLE");
+assert.equal(Number(await uno("select liberaciones from tarea_reposicion_tienda where id=$1", [tareaManual])), 1,
+  "la liberación manual queda auditada");
+await como(REPONEDOR_2);
+await db.query("select tienda_tarea_tomar($1)", [tareaManual]);
+await db.query("select tienda_tareas_materializar()");
+assert.equal(Number(await uno("select count(*) from tarea_reposicion_tienda where producto_id=3 and estado='DISPONIBLE'")), 1,
+  "materializar es idempotente y mantiene una tarea por producto");
+// Simula la escritura de salida que hace una venta: no hay trigger que invoque tareas.
+await db.query("insert into kardex_transacciones(producto_id,ubicacion_id,cantidad,tipo_movimiento) values (3,70,-1,'SALIDA')");
+const sDespuesVenta = await stock(); const kDespuesVenta = await kardex();
+const tareaTienda = Number(await uno("select id from tarea_reposicion_tienda where producto_id=3 and estado='DISPONIBLE'"));
+assert.deepEqual(await uno("select jsonb_build_object('umbral',umbral,'origen',umbral_origen) from tarea_reposicion_tienda where id=$1", [tareaTienda]),
+  { umbral: 20, origen: "mínimo configurado" }, "stock_min configurado prevalece sobre la presentación");
+await como(REPONEDOR);
+await db.query("select tienda_tarea_tomar($1)", [tareaTienda]);
+await como(REPONEDOR_2);
+await falla("select tienda_tarea_tomar($1)", [tareaTienda], /ya fue tomada/);
+await db.query("update tarea_reposicion_tienda set ultima_actividad_en=now()-interval '14 minutes' where id=$1", [tareaTienda]);
+await como(REPONEDOR);
+await db.query("select tienda_tarea_actividad($1)", [tareaTienda]);
+await db.query("select tienda_tareas_materializar()");
+assert.equal(await uno("select estado from tarea_reposicion_tienda where id=$1", [tareaTienda]), "TOMADA", "la actividad del holder renueva la reserva");
+await db.query("update tarea_reposicion_tienda set ultima_actividad_en=now()-interval '16 minutes' where id=$1", [tareaTienda]);
+await como(REPONEDOR);
+await falla("select tienda_tarea_actividad($1)", [tareaTienda], /ya no está asignada/);
+await como(REPONEDOR_2);
+await db.query("select tienda_tarea_tomar($1)", [tareaTienda]);
+assert.equal(await uno("select tomada_por from tarea_reposicion_tienda where id=$1", [tareaTienda]), REPONEDOR_2,
+  "otra toma libera automáticamente una reserva vencida");
+await como(REPONEDOR);
+await falla("select tienda_tarea_contar($1,11)", [tareaTienda], /Toma la tarea antes de contarla/);
+await como(REPONEDOR_2);
+assert.equal(await uno("select tienda_tarea_contar($1,11)", [tareaTienda]), "confirmado");
+await db.query("update tarea_reposicion_tienda set ultima_actividad_en=now()-interval '16 minutes' where id=$1", [tareaTienda]);
+await como(REPONEDOR);
+await db.query("select tienda_tareas_materializar()");
+assert.equal(await uno("select estado from tarea_reposicion_tienda where id=$1", [tareaTienda]), "DISPONIBLE", "CONFIRMADO inactivo exige otro conteo nuevo");
+assert.equal(Number(await uno("select jsonb_array_length(historial_conteos) from tarea_reposicion_tienda where id=$1", [tareaTienda])), 1, "el conteo anterior queda auditado");
+await db.query("select tienda_tarea_tomar($1)", [tareaTienda]);
+assert.equal(await uno("select tienda_tarea_contar($1,10)", [tareaTienda]), "confirmado");
+const trasladoTarea = Number(await uno("select tienda_tarea_pedir_reposicion($1,8)", [tareaTienda]));
+assert.ok(trasladoTarea > 0, "el RPC reusa crear_solicitud_traslado y devuelve su id");
+assert.equal(await uno("select estado from tarea_reposicion_tienda where id=$1", [tareaTienda]), "PEDIDA");
+assert.equal(Number(await uno("select count(*) from solicitud_traslado_linea where solicitud_id=$1 and producto_id=3 and cantidad_base=8", [trasladoTarea])), 1);
+assert.equal(Number(await uno("select sucursal_destino_id from solicitud_traslado where id=$1", [trasladoTarea])), 2,
+  "el destino lo fija el servidor a Tienda");
+await falla("select crear_solicitud_traslado('REPOSICION','[{\"producto_id\":4,\"cantidad_base\":1}]','Rita',1,2)", [],
+  /solo puede crear un traslado desde su tarea confirmada/);
+await como(VENDEDOR);
+await falla("select tienda_tarea_pedir_reposicion($1,8)", [tareaTienda], /Solo reponedores pueden pedir reposición/);
+await como(REPONEDOR);
+await falla("select tienda_tarea_pedir_reposicion($1,8)", [tareaTienda], /confirmada ya no está disponible/);
+
+// Diferencia: cierre para supervisor, sin CTA de reposición ni efectos en stock.
+await db.query("update solicitud_traslado set estado='RECIBIDO' where id=$1", [trasladoTarea]);
+await db.query("select tienda_tareas_materializar()");
+const tareaDiferencia = Number(await uno("select id from tarea_reposicion_tienda where producto_id=3 and estado='DISPONIBLE'"));
+await db.query("select tienda_tarea_tomar($1)", [tareaDiferencia]);
+assert.equal(await uno("select tienda_tarea_contar($1,12)", [tareaDiferencia]), "diferencia");
+const tareasReponedor = await uno("select tienda_tareas_listar()");
+assert.ok(tareasReponedor.tareas.every(t => t.estado !== 'DIFERENCIA'), "el reponedor no recibe las diferencias por la RPC de bandeja");
+await como(ADMIN);
+assert.ok((await uno("select tienda_tareas_listar()")).tareas.some(t => Number(t.id) === tareaDiferencia && t.estado === 'DIFERENCIA'));
+await db.exec("insert into inventario_control.sesion values (1,70,2,'CAPTURA'); insert into inventario_control.producto values (1,3)");
+await db.query("select tienda_tarea_vincular_conteo($1,1)", [tareaDiferencia]);
+assert.equal(Number(await uno("select conteo_sesion_id from tarea_reposicion_tienda where id=$1", [tareaDiferencia])), 1,
+  "supervisión enlaza la sesión controlada de Tienda PISO");
+await db.query("update inventario_control.sesion set estado='APLICADA' where id=1");
+await como(REPONEDOR);
+await db.query("select tienda_tareas_materializar()");
+assert.equal(await uno("select estado from tarea_reposicion_tienda where id=$1", [tareaDiferencia]), "OBSOLETA",
+  "el listado cierra la diferencia al resolverse el conteo controlado");
+assert.equal(Number(await uno("select count(*) from tarea_reposicion_tienda where producto_id=3 and estado='DISPONIBLE'")), 0,
+  "cerrar una diferencia no reabre la alerta con el mismo saldo");
+await falla("select tienda_tarea_pedir_reposicion($1,1)", [tareaDiferencia], /confirmada ya no está disponible/);
+
+// Al recuperar sobre el mínimo, una tarea disponible se vuelve obsoleta automáticamente.
+assert.equal(await stock(), sDespuesVenta, "tareas y conteos no cambiaron stock después de la venta");
+await como(ADMIN);
+await db.query("insert into kardex_transacciones(producto_id,ubicacion_id,cantidad,tipo_movimiento) values (5,70,2,'ENTRADA')");
+await como(REPONEDOR);
+await db.query("select tienda_tareas_materializar()");
+assert.ok((await db.query("select estado from tarea_reposicion_tienda where producto_id=5 order by id desc limit 1")).rows.some(x => x.estado === 'OBSOLETA'));
+assert.notEqual(await stock(), sDespuesVenta, "el ingreso de recuperación sí cambió stock");
+assert.equal(await kardex(), kDespuesVenta + 1, "solo el ingreso de recuperación añadió Kardex después de la venta");
 
 // Cada función nueva: sin EXECUTE para anon ni public.
 const expuestas = (await db.query(`
