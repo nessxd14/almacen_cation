@@ -9,6 +9,7 @@ import { VentanaProductoTienda, VentanaRanuraTienda } from "./VentanasTienda";
 import EtiquetasRanura from "../EtiquetasRanura";
 import { Aviso, Boton, Confirmar, Rotulo } from "../ui";
 import { usePantallaCompleta } from "../usePantallaCompleta";
+import AccionesPlano from "../isometrico/AccionesPlano";
 import { supabase } from "../../supabaseClient";
 import { useUsuarioActual } from "../../lib/useAuth";
 import { cantidad, conSigno, plural } from "../../lib/gemelo";
@@ -346,10 +347,12 @@ export default function GemeloTienda({ tablet, selector }) {
           <Boton tono={capa === "antiguedad" ? "activo" : "neutro"} aria-pressed={capa === "antiguedad"}
             onClick={() => setCapa((v) => (v === "antiguedad" ? null : "antiguedad"))}>Antigüedad del conteo</Boton>
           {permisos.estructura && <Boton tono={editando ? "activo" : "neutro"} aria-pressed={editando} onClick={() => setEditando((v) => !v)}>Modo edición</Boton>}
+          <AccionesPlano zona={datos?.zona_id} nombre="Tienda" muebles={muebles} tienda
+            puedeEditar={permisos.estructura} abrirMueble={abrirMueble} />
           {pantalla.disponible && (
             <Boton title={rotuloPantalla} aria-label={rotuloPantalla} onClick={pantalla.alternar}>
               {pantalla.activa ? <Minimize2 size={16} aria-hidden="true" /> : <Maximize2 size={16} aria-hidden="true" />}
-              <span className="max-sm:hidden">{pantalla.activa ? "Salir de pantalla completa" : "Pantalla completa"}</span>
+              <span className="max-sm:hidden">{pantalla.textoMenu}</span>
             </Boton>
           )}
         </div>

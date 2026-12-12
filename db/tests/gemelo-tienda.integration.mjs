@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
+import { probarIsometrico } from "./gemelo-isometrico.mjs";
 
 const ADMIN = "00000000-0000-0000-0000-000000000001";
 const ALMACENERO = "00000000-0000-0000-0000-000000000002";
@@ -142,6 +143,7 @@ const c223 = await ranura(c, 2, 2, 3);
 const c101 = await ranura(c, 1, 0, 1);
 const a02 = await ranura(a, 1, 0, 2);
 const a01 = await ranura(a, 1, 0, 1);
+await probarIsometrico({ db, leer, uno, falla, como, ADMIN, GERENTE, REPONEDOR, stock, kardex, zonaTienda, a, c });
 
 // Reporte En tienda: rol, duplicados, aprobación idempotente y cero impacto en stock/Kardex.
 const stockAntesReportes = await stock();

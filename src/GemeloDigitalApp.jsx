@@ -14,6 +14,7 @@ import { PanelCaja, PanelRanura, ResumenMueble, ResumenZona } from "./gemelo/Pan
 import { VentanaCaja, VentanaRanura } from "./gemelo/VentanaFlotante";
 import { Aviso, Boton, Confirmar, Rotulo } from "./gemelo/ui";
 import { usePantallaCompleta } from "./gemelo/usePantallaCompleta";
+import AccionesPlano from "./gemelo/isometrico/AccionesPlano";
 import GemeloTienda from "./gemelo/tienda/GemeloTienda";
 import SelectorSucursal, { TiendaEnCelular } from "./gemelo/tienda/SelectorSucursal";
 import { guardarSucursalGemelo, leerSucursalGemelo } from "./lib/tienda";
@@ -509,10 +510,12 @@ function Gemelo({ tablet, onCelular, selector }) {
           <Boton onClick={() => setBuscandoPedido(true)}><PackageSearch size={16} aria-hidden="true" />Ubicar pedido</Boton>
           <Boton onClick={onCelular}><Smartphone size={16} aria-hidden="true" />Modo celular</Boton>
           {esAdmin && <Boton tono={editando ? "activo" : "neutro"} aria-pressed={editando} onClick={() => setEditando((v) => !v)}>Modo edición</Boton>}
+          <AccionesPlano zona={zonaLista?.id} nombre={zonaLista?.codigo} muebles={zonaLista?.muebles}
+            puedeEditar={esAdmin && zonaLista?.estado === "activo"} abrirMueble={abrirMueble} />
           {pantalla.disponible && (
             <Boton title={rotuloPantalla} aria-label={rotuloPantalla} onClick={pantalla.alternar}>
               {pantalla.activa ? <Minimize2 size={16} aria-hidden="true" /> : <Maximize2 size={16} aria-hidden="true" />}
-              <span className="max-sm:hidden">{pantalla.activa ? "Salir de pantalla completa" : "Pantalla completa"}</span>
+              <span className="max-sm:hidden">{pantalla.textoMenu}</span>
             </Boton>
           )}
         </div>
