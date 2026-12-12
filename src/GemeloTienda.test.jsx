@@ -41,7 +41,7 @@ function gemelo() {
       ...(hueco ? [{ ...resma(), motivo: 'hueco', ranura_id: 23, mueble_id: 20, codigo: 'C2-2-3', por: 'Vico', en: hueco.en }] : []),
       { ...libro, motivo: 'minimo', ranura_id: 2, mueble_id: 10, codigo: 'A-0-2', por: null, en: null },
     ],
-    sin_ubicacion: [{ id: 5, nombre: 'GOMA', sku: 'GOM-1', tipo: 'producto', unidad_base: 'unidad', stock_tienda: 9 }],
+    sin_ubicacion: [{ id: 5, nombre: 'GOMA', sku: 'GOM-1', tipo: 'producto', unidad_base: 'unidad', stock_tienda: 9 }, { id: 6, nombre: 'SALDO NEGATIVO', stock_tienda: -3 }],
   };
 }
 
@@ -111,19 +111,42 @@ describe('Gemelo de la Tienda', () => {
     expect(llamadas('tienda_gemelo')).toHaveLength(1);
   });
 
-  it('en el celular manda al Seller', async () => {
-    vi.spyOn(window, 'matchMedia').mockImplementation((q) => ({ matches: q === '(max-width: 767px)', addEventListener() {}, removeEventListener() {} }));
+  it('muestra productos sin exhibición con saldo negativo en escritorio', async () => {
     await montar();
-    expect(document.body.textContent).toContain('Para la tienda usa el Seller en modo tienda.');
-    expect(llamadas('tienda_gemelo')).toHaveLength(0);
+    const lista = document.querySelector('section[aria-label="Sin ubicación en tienda"]');
+    expect(lista.textContent).toContain('SALDO NEGATIVO');
+    expect(lista.textContent).toContain('-3');
+    expect(lista.textContent).toContain('Saldo negativo');
   });
 
+  it('en celular permite contar Tienda sin controles de estructura', async () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation((q) => ({ matches: q === '(max-width: 767px)', addEventListener() {}, removeEventListener() {} }));
+    await montar();
+    expect(document.body.textContent).toContain('Contar stock de Tienda');
+    expect(llamadas('tienda_gemelo')).toHaveLength(1);
+  });
+
+  it('en 360 px registra un conteo desde la lista con el saldo esperado', async () => {
+    window.happyDOM.setViewport({ width: 360, height: 800 });
+    vi.spyOn(window, 'matchMedia').mockImplementation((q) => ({ matches: q === '(max-width: 767px)', addEventListener() {}, removeEventListener() {} }));
+    await montar();
+    expect([...document.querySelectorAll('button')].some(b => b.textContent.includes('RESMA CARTA'))).toBe(false);
+    await escribir(document.querySelector('section input'), 'resma');
+    const fila = [...document.querySelectorAll('button')].find(b => b.textContent.includes('RESMA CARTA'));
+    await pulsar(fila);
+    const dialogo = document.querySelector('dialog');
+    await escribir(dialogo.querySelector('input'), '30');
+    await pulsar(boton('Registrar conteo', dialogo));
+    expect(llamadas('tienda_conteo_registrar')[0].args).toEqual({ p_producto_id: 1, p_contado_base: 30, p_saldo_esperado: 34 });
+    expect(document.body.textContent).toContain('Conteo guardado');
+    expect(document.body.textContent).not.toContain('Modo edición');
+  });
   it('resume exhibidos, para reponer y sin ubicación, con los huecos primero', async () => {
     await montar();
     const resumen = document.querySelector('[aria-label="Resumen de la tienda"]').textContent;
     expect(resumen).toContain('3 exhibidos');
     expect(resumen).toContain('2 para reponer');
-    expect(resumen).toContain('1 sin ubicación');
+    expect(resumen).toContain('2 sin ubicación');
     expect(boton('Huecos (1)')).toBeTruthy();
     const filas = [...document.querySelectorAll('section[aria-label="Para reponer"] li')].map((li) => li.textContent);
     expect(filas[0]).toContain('C2-2-3');

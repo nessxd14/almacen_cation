@@ -119,7 +119,7 @@ export default function EnTienda({ usuario, onVolver }) {
     <section aria-labelledby="por-validar-titulo">
       <div className="om-section-title"><h2 id="por-validar-titulo">Por validar</h2><button type="button" className="om-secondary" onClick={() => void cargar()}>Actualizar</button></div>
       {inconsistencias.length > 0 && <div><h3>Stock en Tienda sin ubicación de exhibición</h3>{inconsistencias.map(p => <article key={p.producto_id} className="om-pedido om-en-tienda-inconsistencia">
-        <div><b>{p.nombre}</b><p>{p.sku || 'Sin código'} · {p.cantidad} en PISO</p></div>
+        <div><b>{p.nombre}</b><p>{p.sku || 'Sin código'} · {p.cantidad} en Total Tienda</p></div>
         {p.reporte_pendiente_id ? <span className="om-en-tienda-chip om-en-tienda-chip-pendiente">Reporte pendiente</span> : <button type="button" className="om-secondary" onClick={() => abrirInconsistencia(p)}>Reportar encontrado</button>}
       </article>)}
       {inconsistencias.length < totalInconsistencias && <p className="om-en-tienda-paginacion">Mostrando {inconsistencias.length} de {totalInconsistencias}<button type="button" className="om-secondary" onClick={() => void cargar(offsetInconsistencias + 100, true)}>Ver más</button></p>}</div>}

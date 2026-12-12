@@ -21,6 +21,7 @@ import CatalogoApp        from "./CatalogoApp";
 import InventarioApp      from "./InventarioApp";
 import HistorialApp       from "./HistorialApp";
 import AdminApp           from "./AdminApp";
+import ConteoTiendaMovil from "./gemelo/tienda/ConteoTiendaMovil";
 import GemeloDigitalApp   from "./GemeloDigitalApp";
 import PedidosApp         from "./PedidosApp";
 import ComprasApp         from "./ComprasApp";
@@ -166,6 +167,7 @@ export default function App() {
       <Route path="/productos/:id/ficha" element={reponedor ? aInicio : usuario.rol === 'vendedor' ? <EtiquetaParaCarrito tipo="producto" /> : <FichaProductoPage />} />
       <Route path="/ubicaciones/:id/ficha" element={reponedor ? aInicio : usuario.rol === 'vendedor' ? <EtiquetaParaCarrito tipo="ubicacion" /> : <FichaUbicacionPage />} />
       <Route path="/pedidos/:id" element={usuario.rol === 'vendedor' || reponedor ? aInicio : <PedidoDetallePage />} />
+      <Route path="/operaciones/conteo-tienda" element={reponedor || usuario.rol === "admin" ? <ConteoTiendaMovil /> : aInicio} />
       <Route path="/operaciones" element={<OperacionesMovilApp />} />
       <Route path="/operaciones/auditoria" element={noReponedor(<AuditoriaMovilApp />)} />
       <Route path="/operaciones/pedidos/:id" element={noReponedor(<OperacionesMovilApp />)} />

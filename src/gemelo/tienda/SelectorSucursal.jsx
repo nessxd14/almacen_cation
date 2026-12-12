@@ -1,4 +1,4 @@
-import { Smartphone } from "lucide-react";
+import ConteoTiendaMovil from "./ConteoTiendaMovil";
 
 const OPCIONES = [["almacen", "Almacén Central"], ["tienda", "Tienda"]];
 
@@ -16,15 +16,4 @@ export default function SelectorSucursal({ valor, onCambiar }) {
   );
 }
 
-export function TiendaEnCelular({ selector }) {
-  return (
-    <div className="gemelo gemelo-celular">
-      <div className="gemelo-panel flex justify-center p-3">{selector}</div>
-      <div className="gemelo-panel flex flex-col items-center gap-3 p-6 text-center">
-        <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-800 text-white"><Smartphone size={24} aria-hidden="true" /></span>
-        <p className="text-base font-bold text-slate-800">Para la tienda usa el Seller en modo tienda.</p>
-        <p className="text-[13px] text-slate-500">El mapa de exhibición de la tienda se usa en tablet o en computadora.</p>
-      </div>
-    </div>
-  );
-}
+export function TiendaEnCelular({ selector }) { return <ConteoTiendaMovil selector={selector} />; }

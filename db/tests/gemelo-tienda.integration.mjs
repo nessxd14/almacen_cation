@@ -82,6 +82,7 @@ const migracion = leer("../migrations/2026-12-09_gemelo_tienda.sql");
 await db.exec(migracion);
 await db.exec(leer("../migrations/2026-12-10_en_tienda_reportes.sql"));
 await db.exec(leer("../migrations/2026-12-10_tareas_reposicion_tienda.sql"));
+await db.exec(leer("../migrations/2026-12-12_restaurar_traslados_reponedor.sql"));
 
 const como = (id) => db.query("select set_config('request.jwt.claim.sub', $1, false)", [id]);
 const uno = async (sql, params) => Object.values((await db.query(sql, params)).rows[0])[0];
@@ -395,8 +396,15 @@ assert.equal(await uno("select estado from tarea_reposicion_tienda where id=$1",
 assert.equal(Number(await uno("select count(*) from solicitud_traslado_linea where solicitud_id=$1 and producto_id=3 and cantidad_base=8", [trasladoTarea])), 1);
 assert.equal(Number(await uno("select sucursal_destino_id from solicitud_traslado where id=$1", [trasladoTarea])), 2,
   "el destino lo fija el servidor a Tienda");
-await falla("select crear_solicitud_traslado('REPOSICION','[{\"producto_id\":4,\"cantidad_base\":1}]','Rita',1,2)", [],
-  /solo puede crear un traslado desde su tarea confirmada/);
+assert.ok(Number(await uno("select crear_solicitud_traslado('REPOSICION','[{\"producto_id\":4,\"cantidad_base\":1}]','Rita',1,2)")) > 0,
+  "el reponedor puede crear un traslado sin contexto de tarea confirmada");
+for (const accion of ['crear', 'recibir', 'despachar', 'recuperar', 'revertir']) {
+  assert.equal(await uno("select traslado_autorizar(2,$1)", [accion]), 'Rita',
+    `el reponedor puede ${accion} en su sucursal`);
+}
+for (const accion of ['recibir', 'despachar']) {
+  await falla("select traslado_autorizar(1,$1)", [accion], /no corresponde a tu sucursal asignada/);
+}
 await como(VENDEDOR);
 await falla("select tienda_tarea_pedir_reposicion($1,8)", [tareaTienda], /Solo reponedores pueden pedir reposición/);
 await como(REPONEDOR);

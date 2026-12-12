@@ -1,5 +1,5 @@
 // Gemelo de la Tienda: mapa de exhibición. El número de un producto es el stock TOTAL de la
-// tienda (su ubicación PISO), igual en todos los lugares donde se exhibe.
+// tienda (suma con signo de ubicaciones activas), igual en todos los lugares donde se exhibe.
 import { supabase } from "../supabaseClient";
 import { MENSAJE_CAMBIO } from "./gemelo";
 

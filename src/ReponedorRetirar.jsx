@@ -79,7 +79,7 @@ export default function ReponedorRetirar() {
   return <div className="om-app om-pedidos-ui">
     <header className="om-header"><div><small>CATION · ALMACÉN</small><h1>Retirar material</h1></div><button className="om-icon" onClick={signOut} aria-label="Cerrar sesión"><LogOut size={18} /></button></header>
     <div className="om-contexto"><span>{usuario.nombre} · reponedor{sucursal?.nombre ? ` · ${sucursal.nombre}` : ''}</span>{actualizado && <small>Actualizado {actualizado}</small>}</div>
-    <main>
+    <main><button className="om-secondary" onClick={() => navigate("/operaciones/conteo-tienda")}>Contar stock de Tienda</button>
       <button className="om-primary om-wide om-revisar-tienda-entry" onClick={() => setRevisarTienda(true)}>Revisar en tienda <span className="om-badge">{tareasAbiertas}</span></button>
       <button className="om-secondary om-wide om-en-tienda-entry" onClick={() => setEnTienda(true)}>En tienda · reportar producto encontrado</button>
       <button className="om-primary om-wide" onClick={() => { setMensaje(''); setEscaner(true); }}><ScanLine size={20} /> Escanear QR del traslado</button>
