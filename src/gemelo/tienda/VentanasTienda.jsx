@@ -1,3 +1,4 @@
+import FotoProductoTienda from "./FotoProductoTienda";
 import { AlertTriangle, ArrowRightLeft, PackagePlus, X } from "lucide-react";
 import { Ventana } from "../VentanaFlotante";
 import { Boton } from "../ui";
@@ -62,8 +63,10 @@ export function VentanaRanuraTienda({ ranura, permisos, rect, disparador, onCerr
       {ranura.productos.length > 0 && (
         <div className="flex flex-col gap-1.5">
           {ranura.productos.map((p) => (
-            <button key={p.id} type="button" onClick={(e) => onProducto(p, e)}
-              className={`flex items-center gap-2.5 rounded-xl border bg-white px-2.5 py-2 text-left hover:border-blue-400 ${p.hueco ? "border-dashed border-orange-500" : "border-slate-200"}`}>
+            <div key={p.id} className="flex items-center gap-2">
+              <FotoProductoTienda producto={p} />
+              <button type="button" onClick={(e) => onProducto(p, e)}
+              className={`flex min-h-14 min-w-0 flex-1 items-center gap-2.5 rounded-xl border bg-white px-2.5 py-2 text-left hover:border-blue-400 ${p.hueco ? "border-dashed border-orange-500" : "border-slate-200"}`}>
               <span className="h-9 w-[5px] flex-none rounded" style={{ background: colorTipo(p) }} />
               <span className="min-w-0 flex-1">
                 <span className="block text-[13px] font-bold text-slate-800">{p.nombre}</span>
@@ -76,6 +79,7 @@ export function VentanaRanuraTienda({ ranura, permisos, rect, disparador, onCerr
                 <span className="text-[11px] text-slate-500">en tienda</span>
               </span>
             </button>
+            </div>
           ))}
         </div>
       )}

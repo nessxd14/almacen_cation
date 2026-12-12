@@ -1,3 +1,6 @@
+import { useState } from "react";
+import SeccionConteo from "./SeccionConteo";
+import { Boton } from "../ui";
 import ConteoTiendaMovil from "./ConteoTiendaMovil";
 
 const OPCIONES = [["almacen", "Almacén Central"], ["tienda", "Tienda"]];
@@ -16,4 +19,8 @@ export default function SelectorSucursal({ valor, onCambiar }) {
   );
 }
 
-export function TiendaEnCelular({ selector }) { return <ConteoTiendaMovil selector={selector} />; }
+export function TiendaEnCelular({ selector }) {
+  const [conteo, setConteo] = useState(false);
+  if (conteo) return <SeccionConteo selector={selector} onVolver={() => setConteo(false)} />;
+  return <ConteoTiendaMovil selector={<>{selector}<Boton onClick={() => setConteo(true)}>Conteo</Boton></>} />;
+}

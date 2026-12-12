@@ -1,3 +1,4 @@
+import FotoProductoTienda from "./FotoProductoTienda";
 import { useEffect, useRef, useState } from 'react';
 import { indiceProductos, rpcTienda } from '../../lib/tienda';
 import { DialogoConteo } from './DialogosTienda';
@@ -45,9 +46,11 @@ export default function ConteoTiendaMovil({ selector }) {
     <label>Buscar por nombre o código<input style={{ width: '100%', minHeight: 44, boxSizing: 'border-box' }} value={texto} onChange={e => setTexto(e.target.value)} /></label>
     <p role="status">{mensaje || (!datos ? 'Cargando…' : '')}</p>
     {coincidencias.slice(0, 50).map(p =>
-      <button className="om-secondary om-wide" key={p.id} disabled={ocupado || !puedeContar} onClick={() => setProducto(p)} style={{ display: 'block', width: '100%', minHeight: 48, padding: 10, marginBottom: 8, textAlign: 'left', overflowWrap: 'anywhere' }}>
+      <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+      <FotoProductoTienda producto={p} />
+      <button className="om-secondary om-wide" disabled={ocupado || !puedeContar} onClick={() => setProducto(p)} style={{ display: 'block', width: '100%', minHeight: 48, padding: 10, marginBottom: 8, textAlign: 'left', overflowWrap: 'anywhere' }}>
         {p.nombre} · Total Tienda: {p.stock_tienda}{p.stock_tienda < 0 ? ' · Atención: saldo negativo' : ''}
-      </button>)}
+      </button></div>)}
     {q && datos && !coincidencias.length && <p>Sin coincidencias.</p>}
     {coincidencias.length > 50 && <p>Se muestran 50 resultados. Precisa la búsqueda.</p>}
     {datos && !productos.size && <p>No hay productos con stock o exhibición en Tienda.</p>}

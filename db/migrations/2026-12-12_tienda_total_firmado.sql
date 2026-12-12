@@ -1,4 +1,4 @@
--- APLICADA en producci?n el 2026-12-12
+-- APLICADA en producción el 2026-12-12
 BEGIN;
 -- Opción A. No mueve stock ni crea PISO. Aplicar solamente tras ensayo en copia.
 create or replace function gemelo.tienda_saldo(p_producto_id bigint)

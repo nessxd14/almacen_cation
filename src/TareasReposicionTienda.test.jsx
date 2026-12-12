@@ -40,7 +40,11 @@ beforeEach(() => {
   qa.calls = []; qa.task = tarea('DISPONIBLE');
   container = document.createElement('div'); container.style.width = '360px'; document.body.append(container); root = createRoot(container); window.innerWidth = 360;
 });
-afterEach(async () => { await act(async () => root.unmount()); container.remove(); });
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+  vi.useRealTimers();
+});
 
 describe('Tareas de reposición en móvil', () => {
   it('toma, cuenta y crea el traslado sugerido en unidades base', async () => {
@@ -77,6 +81,44 @@ describe('Tareas de reposición en móvil', () => {
     await render('admin');
     expect(container.textContent).toContain('Tareas tomadas');
     expect(container.textContent).toContain('Liberar tarea');
+  });
+
+  it('respeta segundos del servidor, cuenta cada 30 s y no renueva por abrir la pantalla', async () => {
+    vi.useFakeTimers();
+    qa.task = { ...tarea('TOMADA'), segundos_para_liberar: 570 };
+    await render();
+    expect(container.textContent).toContain('Se libera en 10 min');
+    expect(qa.calls.some(c => c.name === 'tienda_tarea_actividad')).toBe(false);
+    await act(async () => vi.advanceTimersByTimeAsync(30000));
+    expect(container.textContent).toContain('Se libera en 9 min');
+    // Simula volver de una pestaña suspendida entre dos ticks del reloj local.
+    vi.setSystemTime(Date.now() + 45000);
+    qa.task = { ...qa.task, segundos_para_liberar: 120 };
+    await act(async () => button('Actualizar').click());
+    expect(container.textContent).toContain('Se libera en 2 min');
+    const input = container.querySelector('input[type="number"]');
+    await act(async () => input.dispatchEvent(new FocusEvent('focusin', { bubbles: true })));
+    expect(qa.calls.filter(c => c.name === 'tienda_tarea_actividad')).toHaveLength(1);
+    expect(container.textContent).toContain('Se libera en 15 min');
+  });
+
+  it('con cero segundos espera confirmación del servidor sin reiniciar a 15 minutos', async () => {
+    vi.useFakeTimers();
+    qa.task = { ...tarea('TOMADA'), segundos_para_liberar: 0 };
+    await render();
+    expect(container.textContent).toContain('Plazo de inactividad agotado.');
+    expect(container.textContent).not.toContain('Se libera en 15 min');
+  });
+
+  it.each(['DISPONIBLE', 'TOMADA'])('avisa si una tarea propia se libera y pasa a %s', async estado => {
+    vi.useFakeTimers();
+    qa.task = { ...tarea('TOMADA'), segundos_para_liberar: 30 };
+    await render();
+    qa.task = { ...qa.task, estado, tomada_por: estado === 'TOMADA' ? 'r2' : null };
+    await act(async () => vi.advanceTimersByTimeAsync(60000));
+    expect(container.querySelector('[role="status"]').textContent).toContain('Tu tarea se liberó.');
+    expect(container.textContent).not.toContain('Cantidad contada');
+    expect(container.textContent).not.toContain('Se libera en');
   });
 });
 

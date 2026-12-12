@@ -1,3 +1,4 @@
+import StockFichaProducto from "./StockFichaProducto";
 import { useState, useEffect, useCallback, useRef, useMemo, createContext, useContext } from "react";
 import { supabase } from "./supabaseClient";
 import {
@@ -17,7 +18,6 @@ import { lineaSinCatalogo } from "./lib/homologacionSin";
 import { useSucursal } from "./lib/useSucursal";
 import { metaProducto, marcaFmt } from "./lib/producto";
 import { sumaStockPorSucursal, desgloseStockPorSucursal, textoDesgloseSucursal, cantidadesIndicador, estadoStock, ESTADOS_STOCK, ORDEN_ESTADOS_STOCK } from "./lib/stockSucursal";
-import { labelUbicacionConSucursal } from "./lib/despacho";
 import { fetchAll } from "./lib/fetchAll";
 import ImagenProducto from "./ImagenProducto";
 import CatalogDialog from "./CatalogDialog";
@@ -140,24 +140,7 @@ function numeroFmt(v) {
   return new Intl.NumberFormat("es-BO", { maximumFractionDigits: 2 }).format(v);
 }
 
-// Desglose real del stock total convertido a cada presentación no-base
-// activa del producto — no un contador ("+N presentaciones"), el cálculo
-// mismo: stock_total / factor_unidad_base, con "≈" adelante porque es
-// derivado, no un dato guardado. Sin presentaciones extra: no renderiza
-// nada, sin espacio vacío.
-function DesgloseConversiones({ stockTotal, presentaciones }) {
-  const extra = (presentaciones || []).filter(p => !p.es_base && p.activo !== false);
-  if (extra.length === 0) return null;
-  return (
-    <>
-      {extra.map(p => (
-        <span key={p.id} className="ml-1 text-sm font-normal text-slate-400">
-          · ≈ {numeroFmt(Number(stockTotal) / Number(p.factor_unidad_base))} {p.nombre}
-        </span>
-      ))}
-    </>
-  );
-}
+
 
 // Brief W9: línea secundaria "Almacén 1.170 · Tienda 75" debajo del total —
 // no reemplaza el total, lo desglosa. Nada que renderizar con 0 o 1
@@ -220,13 +203,12 @@ function DesgloseTiendaAlmacen({ tienda, almacen, estado }) {
 // ─── Panel de detalle ────────────────────────────────────────────────────────
 
 function DetalleProducto({ producto, onClose, onActualizado, onEliminado }) {
-  const { sucursales, nombreSucursal, sucursalActivaId } = useSucursal();
+  const { sucursales, sucursalActivaId } = useSucursal();
   const [detalle, setDetalle] = useState(null);
   const [cargando, setCargando] = useState(true);
   const [vistaPanel, setVistaPanel] = useState("detalle"); // "detalle" | "historial"
   const [editando, setEditando] = useState(false);
   const [revision, setRevision] = useState(0);
-  const [mostrarUbicaciones, setMostrarUbicaciones] = useState(false);
   const [mostrarEtiqueta, setMostrarEtiqueta] = useState(false);
   const sin = useHomologacionSin(producto.id, revision);
 
@@ -250,12 +232,6 @@ function DetalleProducto({ producto, onClose, onActualizado, onEliminado }) {
         .from("presentacion")
         .select("id, nombre, factor_unidad_base, es_base, activo, identificador(valor, tipo)")
         .eq("producto_id", producto.id);
-      // Stock por ubicación (incluye virtuales — necesario para el total real)
-      const { data: stock } = await supabase
-        .from("stock_actual")
-        .select("cantidad_base, ubicacion:ubicacion_id(codigo_zona, estante, nivel, compartimiento, sucursal_id, excluye_disponible, sucursal:sucursal_id(nombre, tipo))")
-        .eq("producto_id", producto.id);
-      // Ficha técnica — texto pesado, no viene en el producto de la grilla.
       const { data: ficha } = await supabase
         .from("producto")
         .select("ficha_md")
@@ -267,7 +243,6 @@ function DetalleProducto({ producto, onClose, onActualizado, onEliminado }) {
           atributos: atribs || [],
           ubicaciones: ubics || [],
           presentaciones: pres || [],
-          stock: stock || [],
           fichaMd: ficha?.ficha_md || null,
         });
         setCargando(false);
@@ -331,82 +306,7 @@ function DetalleProducto({ producto, onClose, onActualizado, onEliminado }) {
             <HistorialMovimientos productoId={producto.id} />
           ) : (
           <>
-          {/* Stock total destacado + "Presente en X ubicaciones" desplegable */}
-          {!cargando && (() => {
-            const ubicacionesConStock = detalle.stock.filter(
-              s => s.ubicacion?.sucursal?.tipo !== "virtual" && Number(s.cantidad_base) !== 0
-            );
-            const stockTotal = detalle.stock.reduce((s, r) => {
-              if (r.ubicacion?.excluye_disponible === true) return s;
-              return s + Number(r.cantidad_base || 0);
-            }, 0);
-            // Brief W9 tarea 2: mismo desglose por sucursal que la tarjeta del
-            // Catálogo, agregado acá desde las filas de stock por ubicación.
-            const mapaPorSucursal = new Map();
-            for (const r of detalle.stock) {
-              if (r.ubicacion?.excluye_disponible === true) continue;
-              const sid = r.ubicacion?.sucursal_id;
-              if (sid == null) continue;
-              mapaPorSucursal.set(sid, (mapaPorSucursal.get(sid) || 0) + Number(r.cantidad_base || 0));
-            }
-            const desgloseSucursales = desgloseStockPorSucursal(mapaPorSucursal, sucursales);
-            return (
-              <div className="mb-5 rounded-xl bg-slate-50 px-4 py-3">
-                <div className="flex items-center gap-3">
-                  <Boxes size={20} className="text-slate-400" />
-                  <div>
-                    <p className="text-xs uppercase tracking-wide text-slate-400">Stock total</p>
-                    <p className="text-lg font-bold text-slate-900">
-                      {cantidadFmt(stockTotal)}
-                      <span className="ml-1 text-sm font-normal text-slate-400">{producto.unidad_base}</span>
-                      <DesgloseConversiones stockTotal={stockTotal} presentaciones={detalle.presentaciones} />
-                    </p>
-                    {desgloseSucursales.map((d) => (
-                      <p key={d.sucursalId} className="text-xs text-slate-400">
-                        {d.nombre} <span className="font-medium text-slate-500">{cantidadFmt(d.cantidad)}</span> {producto.unidad_base}
-                      </p>
-                    ))}
-                  </div>
-                </div>
-
-                <button onClick={() => setMostrarUbicaciones(v => !v)} aria-expanded={mostrarUbicaciones}
-                  className="mt-2 flex items-center gap-1 text-sm text-slate-500 hover:text-slate-700">
-                  {mostrarUbicaciones ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                  Presente en {ubicacionesConStock.length} {ubicacionesConStock.length === 1 ? "ubicación" : "ubicaciones"}
-                </button>
-
-                {mostrarUbicaciones && (
-                  <div className="mt-2 space-y-1.5 border-t border-slate-200 pt-2">
-                    {ubicacionesConStock.length === 0 ? (
-                      <p className="text-sm text-slate-400">
-                        Sin stock registrado todavía. Aparecerá al hacer el primer conteo.
-                      </p>
-                    ) : (
-                      ubicacionesConStock.map((s, i) => {
-                        const n = Number(s.cantidad_base);
-                        const negativo = n < 0;
-                        return (
-                          <div key={i} className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm
-                            ${negativo ? "border-red-200 bg-red-50" : "border-slate-200"}`}>
-                            <MapPin size={13} className={negativo ? "text-red-500" : "text-slate-400"} />
-                            <span className={`flex-1 ${negativo ? "text-red-700" : "text-slate-700"}`}>
-                              {labelUbicacionConSucursal(etiquetaUbicacion(s.ubicacion), s.ubicacion?.sucursal_id, nombreSucursal)}
-                            </span>
-                            <span className={`font-semibold ${negativo ? "text-red-600" : "text-slate-900"}`}>
-                              {cantidadFmt(n)}
-                              <span className={`ml-1 text-xs font-normal ${negativo ? "text-red-400" : "text-slate-400"}`}>
-                                {producto.unidad_base}
-                              </span>
-                            </span>
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })()}
+          {!cargando && <StockFichaProducto key={`${producto.id}:${revision}`} productoId={producto.id} unidad={producto.unidad_base} presentaciones={detalle.presentaciones} />}
 
           {cargando ? (
             <p className="text-sm text-slate-400">Cargando detalle…</p>

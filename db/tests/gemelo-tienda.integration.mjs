@@ -82,6 +82,16 @@ const migracion = leer("../migrations/2026-12-09_gemelo_tienda.sql");
 await db.exec(migracion);
 await db.exec(leer("../migrations/2026-12-10_en_tienda_reportes.sql"));
 await db.exec(leer("../migrations/2026-12-10_tareas_reposicion_tienda.sql"));
+const verificadorAsignacion = leer("../migrations/2026-12-11_VERIFICAR_asignacion_muebles.sql");
+const estadoAntesAsignacion = (await db.query(verificadorAsignacion)).rows;
+assert.ok(estadoAntesAsignacion.filter(x => x.migracion === "prerrequisito").every(x => x.existe),
+  "el verificador debe marcar todos los prerrequisitos como existentes antes de la migración");
+assert.ok(estadoAntesAsignacion.filter(x => x.migracion === "asignacion_muebles").every(x => !x.existe),
+  `el verificador debe marcar toda la migración nueva como pendiente antes de aplicarla: ${JSON.stringify(estadoAntesAsignacion.filter(x => x.migracion === "asignacion_muebles" && x.existe))}`);
+await db.exec(leer("../migrations/2026-12-11_asignacion_muebles_reponedor.sql"));
+const estadoDespuesAsignacion = (await db.query(verificadorAsignacion)).rows;
+assert.ok(estadoDespuesAsignacion.every(x => x.existe),
+  `el verificador debe marcar todo como existente tras la migración: ${JSON.stringify(estadoDespuesAsignacion.filter(x => !x.existe))}`);
 await db.exec(leer("../migrations/2026-12-12_restaurar_traslados_reponedor.sql"));
 
 const como = (id) => db.query("select set_config('request.jwt.claim.sub', $1, false)", [id]);
@@ -332,6 +342,39 @@ await db.exec(`insert into presentacion(id,producto_id,nombre,factor_unidad_base
   values (16,5,'Caja x10',10,false,true);
   update producto_sucursal set stock_min=null where producto_id in (4,5) and sucursal_id=2;
   insert into exhibicion_producto(producto_id,ranura_id) values (4,${a02}) on conflict do nothing;`);
+// Sectores, cobertura y copia de plantilla.
+await como(ADMIN);
+const sectorEscolar = Number(await uno("select tienda_sector_guardar(null,'Escolar',array[$1::bigint])", [c]));
+await falla("select tienda_sector_guardar(null,'Arte',array[$1::bigint])", [c], /solo puede pertenecer a un sector/);
+await db.query("select tienda_asignacion_guardar($1,'2026-12-14','MANANA',$2,null)", [REPONEDOR, sectorEscolar]);
+await db.query("select tienda_asignacion_plantilla_guardar(1::smallint,'MANANA',$1,$2,null)", [REPONEDOR, sectorEscolar]);
+assert.equal(Number(await uno("select tienda_asignacion_plantilla_aplicar('2026-12-21','MANANA')")), 1);
+assert.equal(Number(await uno("select count(*) from tienda_asignacion_auditoria where actor_id=$1", [ADMIN])), 4);
+await db.query("select tienda_asignacion_quitar(id) from tienda_asignacion where fecha='2026-12-21'");
+assert.equal(Number(await uno("select count(*) from tienda_asignacion where fecha='2026-12-21'")), 0,
+  "una asignación copiada se puede retirar como override diario");
+assert.equal(Number(await uno("select count(*) from tienda_asignacion_auditoria where accion='ASIGNACION_QUITADA'")), 1);
+await como(REPONEDOR);
+await falla("select tienda_asignacion_catalogo('2026-12-14','MANANA')", [], /Solo supervisión/);
+assert.equal(Number(await uno("select count(*) from tienda_asignacion where fecha='2026-12-14' and turno='MANANA'")), 1);
+assert.equal(Number(await uno("select count(*) from mueble m join almacen_zona z on z.id=m.zona_id join tienda_sector_mueble sm on sm.mueble_id=m.id join tienda_asignacion a on a.sector_id=sm.sector_id where m.id=$1 and z.sucursal_id=2 and a.fecha='2026-12-14' and a.turno='MANANA'", [c])), 1);
+assert.equal(Number(await uno("select ('2026-12-14'::date-'2000-01-03'::date)%7")), 0);
+assert.equal(Number(await uno("select tienda_conteos_ciclicos_materializar('2026-12-14','MANANA')")), 1);
+assert.equal(Number(await uno("select tienda_conteos_ciclicos_materializar('2026-12-14','MANANA')")), 0,
+  "materializar dos veces no duplica el ciclo del mueble");
+const stockAntesCiclico = await stock(); const kardexAntesCiclico = await kardex();
+const ciclo = Number(await uno("select id from tienda_conteo_ciclico where ciclo_fecha='2026-12-14' and turno='MANANA'"));
+await db.query("select tienda_conteo_ciclico_tomar($1)", [ciclo]);
+const productosCiclo = await uno("select productos from tienda_conteo_ciclico where id=$1", [ciclo]);
+const productosDeclarados = [];
+for (const p of productosCiclo) productosDeclarados.push({ producto_id: p.producto_id, cantidad: Number(await uno("select gemelo.saldo($1,70)", [p.producto_id])) + (Number(p.producto_id) === 3 ? 1 : 0) });
+await db.query("select tienda_conteo_ciclico_enviar($1,$2::jsonb)", [ciclo, JSON.stringify(productosDeclarados)]);
+assert.equal(await uno("select estado from tienda_conteo_ciclico where id=$1", [ciclo]), "COMPLETADO");
+assert.ok(await uno("select exists(select 1 from tarea_reposicion_tienda where producto_id=3 and estado='DIFERENCIA')"));
+assert.equal(await stock(), stockAntesCiclico, "el conteo cíclico solo registra diferencias, no cambia PISO");
+assert.equal(await kardex(), kardexAntesCiclico, "el conteo cíclico no escribe Kardex");
+assert.ok(Array.isArray(await uno("select tienda_reponedor_indicadores((now() at time zone 'America/La_Paz')::date,(now() at time zone 'America/La_Paz')::date)")));
+await db.query("delete from tarea_reposicion_tienda where producto_id=3 and estado='DIFERENCIA'");
 await db.query("insert into kardex_transacciones(producto_id,ubicacion_id,cantidad,tipo_movimiento) values (4,70,5,'ENTRADA'),(5,70,10,'ENTRADA')");
 await db.query("insert into kardex_transacciones(producto_id,ubicacion_id,cantidad,tipo_movimiento) values (3,71,20,'ENTRADA')");
 await como(REPONEDOR);
@@ -452,5 +495,32 @@ assert.ok(expuestas.length >= 30);
 for (const { firma } of expuestas) {
   assert.equal(await uno("select has_function_privilege('anon', $1, 'execute')", [firma]), false, firma);
 }
+
+// Ensayo SQL reutilizable: simula usuarios y operaciones, pero su error final revierte el bloque.
+await db.exec("create or replace function tienda_turno_actual() returns text language sql stable as $$ select 'MANANA'::text $$");
+const ensayoAsignacion = leer("../migrations/2026-12-11_ENSAYO_asignacion_muebles.sql");
+await assert.rejects(db.exec(ensayoAsignacion), (error) => {
+  assert.match(error.message, /ENSAYO asignación muebles/);
+  assert.match(error.message, /OK: sector creado/);
+  assert.match(error.message, /OK: turno asignado y plantilla aplicada/);
+  assert.match(error.message, /OK: tienda_mi_mueble visible/);
+  assert.match(error.message, /OK: ruteo asignado y pool a los 15 minutos/);
+  assert.match(error.message, /OK: conteo cíclico materializado, tomado y enviado/);
+  assert.match(error.message, /OK: indicadores consultados por supervisión/);
+  assert.match(error.message, /OK: stock_actual sin cambios/);
+  assert.match(error.message, /OK: Kardex sin cambios/);
+  assert.match(error.message, /sector creado/);
+  assert.match(error.message, /turno asignado y plantilla aplicada/);
+  assert.match(error.message, /tienda_mi_mueble visible/);
+  assert.match(error.message, /ruteo asignado y pool a los 15 minutos/);
+  assert.match(error.message, /conteo cíclico materializado, tomado y enviado/);
+  assert.match(error.message, /indicadores consultados por supervisión/);
+  assert.match(error.message, /stock_actual sin cambios/);
+  assert.match(error.message, /Kardex sin cambios/);
+  assert.doesNotMatch(error.message, /FALLA:/);
+  return true;
+});
+assert.equal(Number(await uno("select count(*) from tienda_sector where nombre like 'ENSAYO asignación %'")), 0,
+  "el RAISE final revierte los objetos del ensayo");
 
 console.log(`gemelo-tienda: OK (${expuestas.length} funciones)`);

@@ -1,3 +1,4 @@
+import StockFichaProducto from "./StockFichaProducto";
 import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, RefreshCw, MapPin, Printer, AlertTriangle, Boxes } from 'lucide-react';
@@ -88,6 +89,7 @@ function ConsultaFicha({ productoId, sucursal, presentacionId }) {
       {!ubicaciones.length && <p>{errores.stock || errores.asignaciones ? 'No se pudieron consultar las ubicaciones.' : 'Sin ubicaciones ni existencias registradas en esta sucursal.'}</p>}
       <ul className="ficha-locations">{ubicaciones.map(u => <li key={u.id}><div><strong>{textoUbicacion(u)}</strong>{u.es_principal && <span className="fichas-badge">Principal</span>}<small>{u.actualizado_en ? `Registro actualizado: ${fechaFmt(u.actualizado_en)}` : 'Sin cantidad registrada en esta ubicación'}</small></div><span>{errores.stock ? 'No disponible' : cantidadFmt(u.cantidad)}{u.cantidad != null && !errores.stock && ` ${producto.unidad_base}`}</span></li>)}</ul>
     </section>
+    <StockFichaProducto key={revision} productoId={productoId} sucursalId={sucursal.id} unidad={producto.unidad_base} presentaciones={ficha.presentaciones || []} />
     <div className="ficha-details-grid">
       <section className="fichas-panel"><h2>Identificación y presentaciones</h2>
         {errores.atributos && <p>{errores.atributos}</p>}
