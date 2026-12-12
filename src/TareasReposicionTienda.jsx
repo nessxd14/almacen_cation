@@ -93,7 +93,6 @@ export default function TareasReposicionTienda({ usuario, compacto = false }) {
       <h3>Diferencias para revisar</h3>{diferencias.map(t => <article key={t.id} className="om-pedido">
       <b>{t.nombre}</b><p>{t.lugar || 'Sin ubicación'} · contado {t.cantidad_contada} · sistema {t.stock_sistema}</p>
         {t.conteo_sesion_id && <p>Conteo controlado #{t.conteo_sesion_id} · {t.conteo_estado || 'En curso'}</p>}
-        {(!t.conteo_sesion_id || t.conteo_estado === 'CANCELADA') && (puedeElegir || sucursalActivaId === ubicacionTienda.sucursalId ? <button className="om-secondary om-wide" type="button" disabled={ocupado} onClick={() => { if (puedeElegir) setSucursalActiva?.(ubicacionTienda.sucursalId); irAConteo({ productoId: t.producto_id, ubicacionId: ubicacionTienda.pisoId, tareaId: t.id }); }}>{t.conteo_sesion_id ? 'Iniciar otro conteo en PISO' : 'Iniciar conteo controlado en PISO'}</button> : <p>Tu perfil solo puede iniciar conteos en su sucursal asignada. Pide a un gerente o administrador que abra el conteo en Tienda PISO.</p>)}
         <label className="om-en-tienda-label">Nota de revisión<input maxLength={500} value={notas[t.id] || ''} onChange={e => setNotas(x => ({ ...x, [t.id]: e.target.value }))} /></label>
         <button className="om-secondary om-wide" type="button" disabled={ocupado} onClick={() => void accion('tienda_tarea_diferencia_resolver', { p_tarea_id: t.id, p_nota: notas[t.id] || null }, () => 'Diferencia revisada. El stock no cambió.')}>Cerrar revisión</button>
       </article>)}

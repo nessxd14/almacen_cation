@@ -187,7 +187,7 @@ export function PanelGeneral({ datos, permisos, colocando, ocupado, onIr, onColo
             <li key={p.id} className={`flex items-center gap-2.5 rounded-xl border bg-white px-2.5 py-1.5 ${colocando?.id === p.id ? "border-blue-500" : "border-slate-200"}`}>
               <span className="h-8 w-[5px] flex-none rounded" style={{ background: colorTipo(p) }} />
               <span className="min-w-0 flex-1 truncate text-[13px] text-slate-800">{p.nombre}</span>
-              <span className="gemelo-numero text-xs text-slate-600">{cantidad(p.stock_tienda)} u</span>
+              <span className="gemelo-numero text-xs text-slate-600">{cantidad(p.stock_tienda)} u{p.stock_tienda < 0 && <span className="block text-red-700">Saldo negativo</span>}</span>
               {permisos.operar && <Boton disabled={ocupado} onClick={() => onColocar(p)}>Exhibir</Boton>}
             </li>
           ))}
