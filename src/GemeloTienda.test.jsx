@@ -47,6 +47,7 @@ function gemelo() {
 
 function responder(nombre) {
   switch (nombre) {
+    case 'tienda_conteo_lugares': return [{ asignacion_id: 1, producto_id: 1, nombre: 'RESMA CARTA', mueble: 'A', codigo: 'A-1-1', puede_contar: true, conteo_id: 9 }];
     case 'tienda_gemelo': return gemelo();
     case 'crear_solicitud_traslado': return 42;
     case 'tienda_conteo_registrar': return { resultado: 'AJUSTE', sistema: 34, contado: 30, kardex_id: 9 };
@@ -99,6 +100,32 @@ beforeEach(() => {
 afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ''; window.localStorage.clear(); vi.restoreAllMocks(); });
 
 describe('Gemelo de la Tienda', () => {
+  it.each(['escritorio', 'tablet', 'celular'])('carga el conteo solo al elegirlo en %s y permite volver', async (modo) => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(q => ({
+      matches: modo === 'celular' ? q === '(max-width: 767px)' : modo === 'tablet' ? q === '(max-width: 1279px)' : false,
+      addEventListener() {}, removeEventListener() {},
+    }));
+    await montar();
+    expect(document.querySelector('[aria-label="Conteo por mueble"]')).toBeNull();
+    expect(llamadas('tienda_conteo_lugares')).toHaveLength(0);
+    await pulsar('Conteo');
+    await esperar(100);
+    expect(document.querySelector('[aria-label="Conteo por mueble"]')).toBeTruthy();
+    expect(llamadas('tienda_conteo_lugares')).toHaveLength(1);
+    expect(boton('Registrar conteo')).toBeTruthy();
+    expect(boton('Anular conteo')).toBeTruthy();
+    await pulsar('Volver a Tienda');
+    expect(document.querySelector('[aria-label="Conteo por mueble"]')).toBeNull();
+  });
+
+  it.each(['gerente', 'almacenero', 'reponedor'])('conserva permisos de conteo para %s', async rol => {
+    await montar(rol);
+    await pulsar('Conteo');
+    await esperar(100);
+    expect(Boolean(boton('Registrar conteo'))).toBe(rol === 'reponedor');
+    expect(Boolean(boton('Anular conteo'))).toBe(rol !== 'reponedor');
+  });
+
   it('el selector de sucursal cambia de vista y se recuerda', async () => {
     window.localStorage.setItem('gemelo.sucursal', 'almacen');
     await montar();

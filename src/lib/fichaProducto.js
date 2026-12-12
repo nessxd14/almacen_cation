@@ -1,7 +1,7 @@
 import { fetchAll } from './fetchAll';
 import { etiquetaUbicacion } from './ubicacionTexto';
 
-export const CAMPOS_UBICACION = 'id, codigo_zona, estante, nivel, compartimiento, sucursal_id, excluye_disponible';
+export const CAMPOS_UBICACION = 'id, codigo_zona, estante, nivel, compartimiento, sucursal_id, activo, excluye_disponible, sucursal:sucursal_id(gemelo_modo)';
 export const CAMPOS_PRODUCTO_FICHA = 'id, nombre, sku_interno, marca, unidad_base, imagen_url, activo, ficha_md';
 
 export function textoUbicacion(ubicacion) {
@@ -37,7 +37,7 @@ export function sucursalDeFicha(solicitada, perfilSucursalId, activa, sucursales
 // Una ubicación asignada sin fila de stock no es una cantidad cero comprobada.
 export function resumirUbicaciones(asignaciones, stock, sucursalId, stockConsultado = true) {
   const mapa = new Map();
-  const elegible = u => u && Number(u.sucursal_id) === Number(sucursalId) && !u.excluye_disponible && u.sucursal?.tipo !== 'virtual';
+  const elegible = u => u && Number(u.sucursal_id) === Number(sucursalId) && (u.sucursal?.gemelo_modo === 'exhibicion' ? u.activo !== false : !u.excluye_disponible) && u.sucursal?.tipo !== 'virtual';
   for (const a of asignaciones || []) {
     if (!elegible(a.ubicacion)) continue;
     mapa.set(String(a.ubicacion.id), { ...a.ubicacion, es_principal: a.es_principal, cantidad: null });

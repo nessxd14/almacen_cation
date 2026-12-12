@@ -50,7 +50,7 @@ export function Ventana({ rect, disparador, etiqueta, onCerrar, children }) {
     ventana.current?.querySelector("button")?.focus({ preventScroll: true });
     const alTeclear = (e) => { if (e.key === "Escape") { e.stopPropagation(); cerrar.current(); } };
     // Si se desplaza el mueble o cambia la pantalla, la ventana quedaría lejos de su caja: se cierra.
-    const alMover = (e) => { if (!ventana.current?.contains(e.target)) cerrar.current(); };
+    const alMover = (e) => { if (!e.target?.closest?.(".product-image-dialog") && !ventana.current?.contains(e.target)) cerrar.current(); };
     const alCambiar = () => cerrar.current();
     document.addEventListener("keydown", alTeclear);
     window.addEventListener("scroll", alMover, true);

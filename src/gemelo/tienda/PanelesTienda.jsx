@@ -1,3 +1,4 @@
+import FotoProductoTienda from "./FotoProductoTienda";
 import { AlertTriangle, ArrowRightLeft, ClipboardCheck, PackagePlus, QrCode, Truck, X } from "lucide-react";
 import { Boton, Rotulo } from "../ui";
 import { COLOR_ANTIGUEDAD, MOTIVOS_BLOQUEO, cantidad, fechaCorta, nivelAntiguedad, nombreUnidad, textoAntiguedad } from "../../lib/gemelo";
@@ -118,8 +119,10 @@ export function PanelRanuraTienda({ ranura, permisos, ocupado, onCerrar, onProdu
       )}
       <div className="flex flex-col gap-1.5">
         {ranura.productos.map((p) => (
-          <button key={p.id} type="button" onClick={(e) => onProducto(ranura, p, e)}
-            className={`flex items-center gap-2.5 rounded-xl border bg-white px-2.5 py-2 text-left hover:border-blue-400 ${p.hueco ? "border-dashed border-orange-500" : "border-slate-200"}`}>
+          <div key={p.id} className="flex items-center gap-2">
+              <FotoProductoTienda producto={p} />
+              <button type="button" onClick={(e) => onProducto(ranura, p, e)}
+            className={`flex min-h-14 min-w-0 flex-1 items-center gap-2.5 rounded-xl border bg-white px-2.5 py-2 text-left hover:border-blue-400 ${p.hueco ? "border-dashed border-orange-500" : "border-slate-200"}`}>
             <span className="h-9 w-[5px] flex-none rounded" style={{ background: colorTipo(p) }} />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[13px] font-bold text-slate-800">{p.nombre}</span>
@@ -127,6 +130,7 @@ export function PanelRanuraTienda({ ranura, permisos, ocupado, onCerrar, onProdu
             </span>
             <span className={`gemelo-numero rounded-lg px-2 py-0.5 text-sm ${estadoMinimo(p) === "bajo" ? "bg-red-100 text-red-800" : "bg-[#e8effa] text-blue-900"}`}>{cantidad(p.stock_tienda)} u</span>
           </button>
+            </div>
         ))}
       </div>
       {permisos.operar && !bloqueo && <Boton tono="primario" disabled={ocupado} onClick={onExhibir}><PackagePlus size={15} aria-hidden="true" />Exhibir producto aquí</Boton>}
