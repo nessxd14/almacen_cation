@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Warehouse } from "lucide-react";
-import { Boton, Rotulo } from "./ui";
+import Menu from "./isometrico/Menu";
+import { ChevronDown, Warehouse } from "lucide-react";
+import { Boton } from "./ui";
 import { plural } from "../lib/gemelo";
 
-export default function BarraAlmacenes({ almacenes, zonaId, porUbicar, avance, enPedido, esAdmin, ocupado, onElegir, onCrear, onPorUbicar }) {
+export default function BarraAlmacenes({ almacenes, zonaId, enPedido, esAdmin, ocupado, onElegir, onCrear, children }) {
   const [creando, setCreando] = useState(false);
   const [nombre, setNombre] = useState("");
   const cerrar = () => { setCreando(false); setNombre(""); };
@@ -15,9 +16,11 @@ export default function BarraAlmacenes({ almacenes, zonaId, porUbicar, avance, e
   }
 
   return (
-    <nav className="gemelo-panel flex flex-wrap items-center gap-x-3 gap-y-2 p-3" aria-label="Almacenes">
-      <Rotulo>Almacén</Rotulo>
-      <div className="flex min-w-0 flex-1 basis-80 flex-wrap items-center gap-1.5">
+    <nav aria-label="Almacenes">
+      <Menu clase="gd-zonas" etiqueta="Elegir almacén" titulo={<>
+        <Warehouse size={19} /><span className="sr-only">Almacén </span>{almacenes.find(a => a.id === zonaId)?.codigo || "Almacenes"}<ChevronDown size={16} />
+      </>}>
+        <div className="gd-zonas-lista">
         {almacenes.map((a) => {
           const activo = a.id === zonaId;
           return (
@@ -40,9 +43,9 @@ export default function BarraAlmacenes({ almacenes, zonaId, porUbicar, avance, e
             </button>
           );
         })}
-        {esAdmin && !creando && <Boton onClick={() => setCreando(true)}>+ Nuevo almacén</Boton>}
+        {esAdmin && !creando && <Boton data-mantener="" onClick={() => setCreando(true)}>+ Nuevo almacén</Boton>}
         {esAdmin && creando && (
-          <form className="gemelo-aparecer flex flex-wrap items-center gap-1.5" onSubmit={crear}>
+          <form data-mantener="" className="gemelo-aparecer flex flex-wrap items-center gap-1.5" onSubmit={crear}>
             <input autoFocus value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={40}
               aria-label="Nombre del almacén nuevo" placeholder="Nombre (ej. DEPÓSITO 2)"
               className="h-10 w-52 rounded-lg border px-3 text-[13px]" />
@@ -51,16 +54,8 @@ export default function BarraAlmacenes({ almacenes, zonaId, porUbicar, avance, e
           </form>
         )}
       </div>
-      <button type="button" onClick={onPorUbicar}
-        className="flex min-h-11 min-w-52 flex-col justify-center gap-1 rounded-xl border border-orange-200 bg-orange-50 px-3 py-1.5 text-left hover:border-orange-400">
-        {avance && <span className="text-xs font-bold text-orange-900">Reordenamiento · {avance.porcentaje}% ubicado</span>}
-        <span className="text-xs font-semibold text-orange-800">Por ubicar: {plural(porUbicar, "caja", "cajas")}</span>
-        {avance && (
-          <span className="block h-1.5 w-full overflow-hidden rounded-full bg-orange-100">
-            <span className="block h-full rounded-full bg-orange-500 transition-all" style={{ width: `${avance.porcentaje}%` }} />
-          </span>
-        )}
-      </button>
+        {children}
+      </Menu>
     </nav>
   );
 }

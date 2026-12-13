@@ -136,7 +136,7 @@ function Colocar({ destino, ocupado, avisar, onColocar }) {
   );
 }
 
-export default function GemeloCelular({ onSalir }) {
+export default function GemeloCelular({ onSalir, entrada }) {
   const usuario = useUsuarioActual();
   const puedeOperar = usuario?.rol === "admin" || usuario?.rol === "almacenero";
   const pantalla = usePantallaCompleta(false);
@@ -252,6 +252,7 @@ export default function GemeloCelular({ onSalir }) {
       <main key={`${paso.id}:${ubicacionId ?? ""}`} className="gemelo-deslizar flex flex-1 flex-col gap-3">
         {paso.id === "inicio" && (
           <>
+            {entrada && <nav className="flex flex-wrap items-center gap-2" aria-label="Vista del gemelo">{entrada}</nav>}
             <Visor texto="Apunta al QR de la ranura" onCodigo={leerEnInicio} />
             <ParaContarHoy zonaId={null} limite={3} version={version} onElegir={(c) => abrirRanura(c.ubicacion_id)} />
             {avance && (

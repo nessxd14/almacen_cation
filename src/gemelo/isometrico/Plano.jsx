@@ -138,6 +138,18 @@ function Fixture({m,store,layer}){
     {wall&&block(0,3,h-4,w,3,5,teal)}
   </>
 }
+export function MiniMueble({ tipo }) {
+  const [, w, d, h] = models[tipo];
+  const m = { id: "A", type: tipo, w, d, h, cells: Array.from({ length: 4 }, (_, level) => ({
+    uid: level, face: 1, level, p: { size: "Mediana" },
+  })) };
+  const ancho = (w + d) * 20;
+  const altura = h * .4 + 40;
+  return <svg aria-hidden="true" viewBox={[-d*20-7, -altura, ancho+14, ancho*.45+altura+6].join(" ")}>
+    <Fixture m={m} store layer="normal"/>
+  </svg>;
+}
+
 function Unit({m,store,layer,hover,focus,go,top,editor,index}){
   const [w,d]=dims(m).map(a=>a*20),x=m.x*20,y=m.y*20
   const num=contents(m.cells).filter(c=>layer==='age'?c.days>30:c.alert).length
@@ -145,9 +157,9 @@ function Unit({m,store,layer,hover,focus,go,top,editor,index}){
   const selected=hover===m.id||focus?.includes(m.id)
   const [tx,ty]=top?[x,y]:point(x,y,0)
   const [mx,my]=top?[w/2,d/2]:point(w/2,d/2,m.h*.4+24)
-  return <g transform={`translate(${tx} ${ty})`} className={'rack'+(selected?' selected':'')}
-    style={{'--order':Math.min(index,7)}} opacity={faded?.32:1} role="button" tabIndex={0} data-id={m.id} aria-label={(editor?'Editar':'Abrir')+' mueble '+m.id+', '+m.name}
-    onClick={()=>{if(!editor)go(m)}} onKeyDown={e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();go(m)}}}>
+  return <g transform={`translate(${tx} ${ty})`} className={'rack'+(selected?' selected':'')+(focus?(selected?' is-hallado':' is-atenuado'):'')}
+    style={{'--order':Math.min(index,7)}} opacity={faded?.32:1} role="button" tabIndex={0} data-id={m.id} aria-label={editor ? 'Editar mueble '+m.id : 'Abrir '+(store ? m.name : 'mueble '+m.id)}
+    onClick={e=>{if(!editor)go(m,e.currentTarget)}} onKeyDown={e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();go(m,e.currentTarget)}}}>
     <title>{m.id} · {models[m.type][0]} · {m.name} · {m.cells.length} ranuras</title>
     {top?<><rect x="1" y="1" width={w-2} height={d-2} rx="3" fill={selected?'#97c1ff':'#b6cfea'} stroke="#406690"/>
       {series(Math.max(1,Math.floor(w/20)),i=><path d={`M${i*20+4} 4v${d-8}`} stroke="white"/>)}

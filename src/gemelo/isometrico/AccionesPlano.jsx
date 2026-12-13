@@ -1,11 +1,8 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { Box, Fullscreen, Shrink } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Fullscreen, Shrink } from "lucide-react";
 import { Boton } from "../ui";
 
-const Visor = lazy(() => import("./Visor"));
-
-export default function AccionesPlano({ zona, ...props }) {
-  const [abierto, abrir] = useState(false);
+export default function AccionesPlano({ children }) {
   const [completa, cambiar] = useState(Boolean(document.fullscreenElement));
   const [aviso, avisar] = useState("");
   const propia = useRef(false);
@@ -51,16 +48,9 @@ export default function AccionesPlano({ zona, ...props }) {
   const fullscreen = document.fullscreenEnabled && raiz.requestFullscreen ? <>
     <Boton aria-label={titulo} title={titulo} aria-pressed={completa} onClick={alternar}>
       {completa ? <Shrink size={18} /> : <Fullscreen size={18} />}
-      {!abierto && <span className="max-sm:hidden">{completa ? "Salir de pantalla completa" : "Pantalla completa"}</span>}
     </Boton>
     {aviso && <span role="status" className="text-xs">{aviso}</span>}
   </> : null;
 
-  return <>
-    {zona && <Boton onClick={() => abrir(true)}><Box size={16} />Plano isométrico</Boton>}
-    {fullscreen}
-    {abierto && zona && <Suspense fallback={<span role="status">Abriendo plano…</span>}>
-      <Visor key={zona} zona={zona} {...props} fullscreen={fullscreen} cerrar={() => abrir(false)} />
-    </Suspense>}
-  </>;
+  return children ? children(fullscreen) : fullscreen;
 }

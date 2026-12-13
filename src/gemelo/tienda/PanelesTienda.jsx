@@ -113,7 +113,7 @@ export function PanelRanuraTienda({ ranura, permisos, ocupado, onCerrar, onProdu
           Bloqueada · {bloqueo}{ranura.bloqueo_por ? ` (${ranura.bloqueo_por})` : ""}. No se exhibe nada nuevo aquí.
         </div>
       )}
-      <Rotulo>Productos aquí</Rotulo>
+      <Rotulo>Productos aquí · {ranura.productos.length}</Rotulo>
       {ranura.productos.length === 0 && (
         <div className="rounded-xl border border-dashed border-slate-300 p-3.5 text-center text-[13px] text-slate-500">Nada exhibido aquí todavía.</div>
       )}
@@ -126,7 +126,7 @@ export function PanelRanuraTienda({ ranura, permisos, ocupado, onCerrar, onProdu
             <span className="h-9 w-[5px] flex-none rounded" style={{ background: colorTipo(p) }} />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[13px] font-bold text-slate-800">{p.nombre}</span>
-              <span className="text-[11px] text-slate-500">{p.hueco ? "Se está acabando aquí" : nombreTipo(p)}</span>
+              <span className="text-[11px] text-slate-500">{p.sku && p.sku + " · "}{p.hueco ? "Se está acabando aquí" : nombreTipo(p)}</span>
             </span>
             <span className={`gemelo-numero rounded-lg px-2 py-0.5 text-sm ${estadoMinimo(p) === "bajo" ? "bg-red-100 text-red-800" : "bg-[#e8effa] text-blue-900"}`}>{cantidad(p.stock_tienda)} u</span>
           </button>

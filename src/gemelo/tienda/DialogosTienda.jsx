@@ -1,3 +1,4 @@
+import { MiniMueble } from "../isometrico/Plano";
 import { useEffect, useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import CatalogDialog from "../../CatalogDialog";
@@ -175,11 +176,20 @@ export function DialogoMueble({ mueble, ocupado, onCerrar, onGuardar }) {
         <label className={`flex flex-col gap-1.5 ${nuevo ? "" : "col-span-2"}`}>Nombre
           <input value={f.nombre} placeholder="Ej. Góndola central" className={campo} onChange={cambiar("nombre")} />
         </label>
-        <label className="flex flex-col gap-1.5">Tipo
+        {nuevo ? <fieldset className="col-span-2">
+          <legend className="mb-2">Tipo de mueble</legend>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {TIPOS_MUEBLE.map(([id, nombre]) => <button key={id} type="button" aria-pressed={f.tipo === id}
+              className={`flex flex-col items-center gap-1 rounded-xl border px-2 py-1.5 text-xs ${f.tipo === id ? "border-blue-500 bg-blue-50 text-blue-800" : "border-slate-200 bg-white"}`}
+              onClick={() => setF(v => ({ ...v, tipo: id }))}>
+              <span className="block h-16 w-20 [&>svg]:h-full [&>svg]:w-full"><MiniMueble tipo={id}/></span>{nombre}
+            </button>)}
+          </div>
+        </fieldset> : <label className="flex flex-col gap-1.5">Tipo
           <select value={f.tipo} className={campo} onChange={cambiar("tipo")}>
             {TIPOS_MUEBLE.map(([id, nombre]) => <option key={id} value={id}>{nombre}</option>)}
           </select>
-        </label>
+        </label>}
         {nuevo && (
           <label className="flex flex-col gap-1.5">Caras
             <select value={f.caras} className={campo} onChange={cambiar("caras")}>

@@ -75,9 +75,9 @@ it("mantiene el acceso al mueble sin habilitar escritura cuando falta la migraci
   const seleccionar = vi.fn();
   await abrir(seleccionar);
   expect(boton("Editar plano")).toBeUndefined();
-  const figura = document.querySelector('[aria-label="Abrir mueble AA, Oficina"]');
+  const figura = document.querySelector('[aria-label="Abrir mueble AA"]');
   await act(async () => figura.dispatchEvent(new MouseEvent("click", { bubbles: true })));
-  expect(seleccionar).toHaveBeenCalledWith(572);
+  expect(seleccionar).toHaveBeenCalledWith(572, figura);
   expect(supabase.rpc).toHaveBeenCalledExactlyOnceWith("gemelo_iso_leer", { p_zona_id: 9 });
 });
 

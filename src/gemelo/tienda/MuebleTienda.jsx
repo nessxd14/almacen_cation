@@ -1,4 +1,7 @@
-import { ChevronLeft, MapPin, Pencil, QrCode } from "lucide-react";
+import ResumenRanura from "../ResumenRanura";
+import { sample } from "../isometrico/contenido";
+import { diasDesde } from "../../lib/gemelo";
+import { MapPin, Pencil, QrCode } from "lucide-react";
 import { Boton } from "../ui";
 import { abreviaturaUnidad, cantidad, nivelAntiguedad, plural } from "../../lib/gemelo";
 import {
@@ -49,37 +52,34 @@ function RanuraTienda({ ranura, seleccion, moviendo, filtro, onRanura, onProduct
     destino && "is-destino",
     ranura.bloqueo_motivo && "is-bloqueada",
   ].filter(Boolean).join(" ");
+  const grupo = ranura.productos.map(producto => ({
+    producto, alert: Boolean(producto.hueco), days: diasDesde(producto.ultimo_conteo_en) ?? Infinity,
+  }));
+  const { visible } = sample(grupo, filtro.antiguedad ? "age" : "normal");
   return (
-    <div className={clases}>
-      {ranura.productos.map((p, i) => (
+    <div className={clases} data-ranura-gemelo={ranura.id} data-compartida={grupo.length > 1 ? '' : undefined}>
+      {visible.map(({producto: p}, i) => (
         <Ficha key={p.id} producto={p} ranura={ranura} seleccion={seleccion} moviendo={moviendo} filtro={filtro} retraso={i * 60}
           onClick={(e) => (moviendo ? onRanura(ranura, e) : onProducto(ranura, p, e))} />
       ))}
-      <button type="button" className="gemelo-hueco" aria-label={`Ranura ${ranura.codigo}`} onClick={(e) => onRanura(ranura, e)}>
-        <span className="font-semibold">{ranura.ranura}</span>
-        {ranura.bloqueo_motivo
-          ? <span className="gemelo-bloqueo">Bloqueada · {ranura.bloqueo_motivo}</span>
-          : moviendo && <span>{moviendo.exhibir ? "Exhibir aquí" : "Mover aquí"}</span>}
-      </button>
+      <ResumenRanura codigo={ranura.codigo} bloqueo={ranura.bloqueo_motivo} total={grupo.length} visibles={visible.length}
+        destino={moviendo && (moviendo.exhibir ? "Exhibir aquí" : "Mover aquí")} onAbrir={e => onRanura(ranura, e)}/>
     </div>
   );
 }
 
 export default function MuebleTienda({
   mueble, cara, origenZoom, editando, ocupado, seleccion, moviendo, filtro,
-  onCara, onVolver, onRanura, onProducto, onEstructura, onEliminar, onEtiquetas, onEditar, onPonerEnPlano,
+  onCara, onRanura, onProducto, onEstructura, onEliminar, onEtiquetas, onEditar, onPonerEnPlano,
 }) {
   const lado = ladoDe(mueble, cara);
   const resumen = resumenMuebleTienda(mueble);
   const niveles = [...(lado?.niveles || [])].sort((a, b) => b.nivel - a.nivel);
 
   return (
-    <section className="gemelo-panel gemelo-acercar p-4" style={{ transformOrigin: origenZoom }} aria-label={`Mueble ${mueble.letra}`}>
+    <section className="gd-frente gemelo-acercar" style={{ transformOrigin: origenZoom }} aria-label={`Mueble ${mueble.letra}`}>
       <div className="mb-3 flex flex-wrap items-center gap-3">
-        <Boton onClick={onVolver} aria-label="Volver al plano"><ChevronLeft size={16} />Plano</Boton>
-        <div className="gemelo-numero flex h-14 w-14 items-center justify-center rounded-xl bg-slate-800 text-3xl text-white">{mueble.letra}</div>
         <div className="min-w-0 flex-1 basis-48">
-          <h2 className="gemelo-numero text-xl text-slate-800">{mueble.nombre || `Mueble ${mueble.letra}`}</h2>
           <div className="text-[13px] text-slate-500">
             {nombreTipoMueble(mueble.tipo)} · {mueble.caras > 1 ? "2 caras · " : ""}{plural(resumen.niveles, "nivel", "niveles")} · {plural(resumen.productos, "producto", "productos")}
           </div>
@@ -113,7 +113,7 @@ export default function MuebleTienda({
         <div key={`${mueble.id}:${lado.cara}`} className={mueble.caras > 1 ? "gemelo-girar" : ""}>
           <div className="mb-1.5 text-xs font-semibold text-slate-500">{notaCara(mueble, lado.cara)}</div>
           <div className="overflow-x-auto">
-            <div className="min-w-fit rounded-t-lg border-x-[10px] border-[#8fa3bf] bg-[#f7faff] px-2 pt-1">
+            <div data-gd-niveles className="min-w-fit rounded-t-lg border-x-[10px] border-[#8fa3bf] bg-[#f7faff] px-2 pt-1">
               {niveles.map((nivel) => (
                 <div key={nivel.nivel} className="flex items-stretch gap-2">
                   <div className="flex w-12 flex-none flex-col items-center justify-end pb-3">

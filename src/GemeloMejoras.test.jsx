@@ -80,13 +80,13 @@ async function montar({ rol = 'admin', ancho = 1400 } = {}) {
   await act(async () => { root.render(<GemeloDigitalApp />); });
   await esperar();
 }
-const boton = (texto, base = document.body) => [...base.querySelectorAll('button')]
+const boton = (texto, base = document.body) => [...base.querySelectorAll('button,[role="button"]')]
   .find((b) => b.getAttribute('aria-label') === texto || b.textContent.trim() === texto);
 const botonCon = (texto, base = document.body) => [...base.querySelectorAll('button')].find((b) => b.textContent.includes(texto));
 async function pulsar(elemento) {
   const destino = typeof elemento === 'string' ? boton(elemento) : elemento;
   expect(destino, `no se encontró ${elemento}`).toBeTruthy();
-  await act(async () => { destino.click(); });
+  await act(async () => { destino.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
   await esperar();
 }
 const llamadas = (nombre) => db.rpcs.filter((r) => r.nombre === nombre);
@@ -122,6 +122,7 @@ describe('antigüedad del conteo', () => {
     await montar();
     await pulsar('Antigüedad del conteo');
     expect(texto()).toContain('1 caja atrasada en HUECO');
+    await pulsar('Lista de muebles');
     expect(contenedor.querySelector('.gemelo-celda.is-edad-vieja')).toBeTruthy();
     await pulsar('Abrir mueble A');
     expect(cajaDe('RESMA CARTA').classList.contains('is-edad-reciente')).toBe(true);
@@ -142,6 +143,21 @@ describe('antigüedad del conteo', () => {
     expect(cajaDe('TIZA BLANCA').classList.contains('is-seleccionada')).toBe(true);
     expect(texto()).toContain('Historial de la ranura');
     expect(llamadas('gemelo_historial_ranura').at(-1).args).toEqual({ p_ubicacion_id: 200, p_limit: 5 });
+  });
+});
+
+describe('sesión de conteo del resumen', () => {
+  it('sigue el orden de la lista del servidor después de confirmar el primer saldo', async () => {
+    await montar({ rol: 'almacenero' });
+    await pulsar('Iniciar conteo (2)');
+    expect(texto()).toContain('Conteo 1 de 2');
+    await pulsar('Conteo correcto');
+    expect(llamadas('gemelo_conteo_registrar')[0].args).toMatchObject({ p_producto_id: 8, p_ubicacion_id: 100 });
+    expect(texto()).toContain('Conteo 2 de 2');
+    expect(detalle().textContent).toContain('TIZA BLANCA');
+    await pulsar('Conteo correcto');
+    expect(llamadas('gemelo_conteo_registrar')[1].args).toMatchObject({ p_producto_id: 9, p_ubicacion_id: 200 });
+    expect(texto()).not.toContain('Terminar sesión de conteo');
   });
 });
 
@@ -243,6 +259,7 @@ describe('ubicar pedido', () => {
     expect([...contenedor.querySelectorAll('nav[aria-label="Almacenes"] [title$="del pedido"]')].map((e) => e.textContent)).toEqual(['1', '1']);
     expect(texto()).toContain('Sin ubicación');
     expect(texto()).toContain('+1 más');
+    await pulsar('Lista de muebles');
     expect(contenedor.querySelector('.gemelo-celda.is-pedido')).toBeTruthy();
     await pulsar('Abrir mueble A');
     expect(cajaDe('RESMA CARTA').querySelector('.gemelo-linea').textContent).toBe('1');
@@ -309,7 +326,7 @@ describe('modos de pantalla', () => {
     await pulsar('Resumen de HUECO');
     expect(detalle().textContent).toContain('Panel');
     await pulsar('Cerrar panel');
-    await pulsar(botonCon('Mueble A'));
+    await pulsar(boton('Abrir mueble A'));
     expect(boton('Resumen del mueble')).toBeTruthy();
     await pulsar(cajaDe('RESMA CARTA'));
     expect(detalle().textContent).toContain('Caja seleccionada');
@@ -335,6 +352,7 @@ describe('modos de pantalla', () => {
 describe('celular', () => {
   it('el QR de ranura la abre; un código de producto muestra la pista', async () => {
     await montar({ rol: 'almacenero', ancho: 390 });
+    await pulsar('Modo celular');
     expect(texto()).toContain('Por ubicar · 1 caja');
     await escanear('https://app/productos/12/ficha?sucursal=1');
     expect(texto()).toContain('Ese código es de un producto. Escanea la etiqueta de la ranura.');
@@ -347,6 +365,7 @@ describe('celular', () => {
 
   it('contar: «Conteo correcto» o «Ajustar al conteo»', async () => {
     await montar({ rol: 'almacenero', ancho: 390 });
+    await pulsar('Modo celular');
     await escanear('GEMELO:U:100');
     await pulsar('Contar');
     expect(boton('Conteo correcto')).toBeTruthy();
@@ -360,6 +379,7 @@ describe('celular', () => {
 
   it('colocar con «Solo asignar» no mueve stock; sin stock en Por ubicar queda forzado', async () => {
     await montar({ rol: 'almacenero', ancho: 390 });
+    await pulsar('Modo celular');
     await escanear('GEMELO:U:102');
     await pulsar('+ Colocar caja aquí');
     await escanear('777');
@@ -378,6 +398,7 @@ describe('celular', () => {
 
   it('mover: escanea el destino y confirma', async () => {
     await montar({ rol: 'almacenero', ancho: 390 });
+    await pulsar('Modo celular');
     await escanear('GEMELO:U:100');
     await pulsar('Mover');
     await escanear('GEMELO:U:102');
@@ -388,6 +409,7 @@ describe('celular', () => {
 
   it('el gerente solo lee', async () => {
     await montar({ rol: 'gerente', ancho: 390 });
+    await pulsar('Modo celular');
     await escanear('GEMELO:U:100');
     expect(boton('Contar')).toBeUndefined();
     expect(boton('Mover')).toBeUndefined();

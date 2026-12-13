@@ -36,3 +36,39 @@ export function useProjection(top,w,d){
   },[top,w,d])
   return svg
 }
+const encontrarRanura = id => document.querySelector('[data-ranura-gemelo="' + CSS.escape(String(id)) + '"]');
+const visible = rect => rect && rect.width && rect.height && rect.right > 0 && rect.bottom > 0
+  && rect.left < window.innerWidth && rect.top < window.innerHeight;
+
+export function origenMovimiento(id) {
+  const rect = encontrarRanura(id)?.getBoundingClientRect();
+  if (visible(rect)) return rect;
+  return document.querySelector(".gd-estructura, .gd-acciones")?.getBoundingClientRect();
+}
+
+export function animarOperacion(id, { origen, conteo = false } = {}) {
+  if (preference?.matches) return;
+  const ranura = encontrarRanura(id);
+  const destino = ranura?.getBoundingClientRect();
+  if (!visible(destino)) return;
+  const color = conteo ? "#079466" : "#205bf1";
+  play(ranura, [{ outline: "3px solid " + color, outlineOffset: "1px" },
+    { outline: "0 solid transparent", outlineOffset: "8px" }], 790);
+  if (!conteo && visible(origen)) {
+    const grafico = document.createElement("div");
+    grafico.setAttribute("aria-hidden", "true");
+    grafico.className = "gd-caja-en-movimiento";
+    grafico.style.left = origen.left + origen.width / 2 + "px";
+    grafico.style.top = origen.top + origen.height / 2 + "px";
+    document.body.appendChild(grafico);
+    const dx = destino.left + destino.width / 2 - parseFloat(grafico.style.left);
+    const dy = destino.top + destino.height / 2 - parseFloat(grafico.style.top);
+    const animacion = play(grafico, [
+      { transform: "translate(-50%, -50%) scale(.8)" },
+      { transform: "translate(calc(-50% + " + dx / 2 + "px), calc(-50% + " + (dy / 2 - 28) + "px))", offset: .5 },
+      { transform: "translate(calc(-50% + " + dx + "px), calc(-50% + " + dy + "px)) scale(.55)", opacity: .25 },
+    ], 480);
+    if (animacion) animacion.finished.then(() => grafico.remove(), () => grafico.remove());
+    else grafico.remove();
+  }
+}

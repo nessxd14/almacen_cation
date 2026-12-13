@@ -66,12 +66,12 @@ async function montar(rol = 'admin') {
   await act(async () => { root.render(<GemeloDigitalApp />); });
   await esperar();
 }
-const boton = (texto, base = document.body) => [...base.querySelectorAll('button')]
+const boton = (texto, base = document.body) => [...base.querySelectorAll('button,[role="button"]')]
   .find((b) => b.getAttribute('aria-label') === texto || b.textContent.trim() === texto);
 async function pulsar(elemento) {
   const destino = typeof elemento === 'string' ? boton(elemento) : elemento;
   expect(destino, `no se encontró ${elemento}`).toBeTruthy();
-  await act(async () => { destino.click(); });
+  await act(async () => { destino.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
   await esperar();
 }
 async function escribir(input, valor) {
@@ -100,8 +100,8 @@ describe('Gemelo digital', () => {
     await montar();
     await pulsar('Abrir mueble A');
     expect(cajaDe('RESMA CARTA').getAttribute('aria-label')).toBe('RESMA CARTA, 40 unidades, ubicación A-0-1');
-    expect(cajaDe('RESMA CARTA').textContent).toBe('40');
-    expect(cajaDe('CUADERNO').textContent).toBe('0');
+    expect(cajaDe('RESMA CARTA').querySelector('.gemelo-numero').textContent).toBe('40');
+    expect(cajaDe('CUADERNO').querySelector('.gemelo-numero').textContent).toBe('0');
   });
 
   it('cambia entre «Conteo correcto» y «Ajustar al conteo»; el ajuste lleva lo contado', async () => {

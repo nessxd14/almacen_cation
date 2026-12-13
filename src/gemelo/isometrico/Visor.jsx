@@ -1,48 +1,56 @@
 import { useEffect, useMemo, useState } from "react";
-import { Box, Grid2x2, Pencil, X } from "lucide-react";
+import { Box, Grid2x2, Layers, List, SlidersHorizontal, ChevronDown, ArrowLeft, Info } from "lucide-react";
 import CatalogDialog from "../../CatalogDialog";
 import { supabase } from "../../supabaseClient";
 import { armarPlano, parametros } from "./adaptador";
-import { area } from "./modelo";
+import AccionesPlano from "./AccionesPlano";
+import Menu from "./Menu";
+import { nombreTipoMueble, coincideTexto } from "../../lib/tienda";
+import { resalte, peorAntiguedad, plural } from "../../lib/gemelo";
+import { area, models } from "./modelo";
 import Editor from "./Editor";
 import Plano from "./Plano";
 import "./isometrico.css";
 
-export default function Visor({ zona, nombre, muebles, tienda = false, puedeEditar, abrirMueble, cerrar, fullscreen }) {
+export default function Visor({ zona, nombre, muebles, tienda = false, puedeEditar, abrirMueble, selector, capas, filtro = { texto: "" }, mueble, volver, children, estructura, agregar, editarEstructura }) {
   const [estado, cambiar] = useState(null);
   const [editando, editar] = useState(false);
   const [sucio, marcar] = useState(false);
   const [ocupado, guardar] = useState(false);
   const [error, avisar] = useState("");
+  const [verLista, setVerLista] = useState(false);
   const [planta, verPlanta] = useState(false);
-  const [capa, verCapa] = useState("normal");
-  const [foco, enfocar] = useState(null);
+  const [intento, reintentar] = useState(0);
+  const capa = filtro.antiguedad ? "age" : filtro.huecos || filtro.soloDesfases ? "alert" : "normal";
   const plano = useMemo(() => estado && armarPlano(muebles, estado, tienda), [muebles, estado, tienda]);
 
   useEffect(() => {
     let vigente = true;
     async function leer() {
       try {
+        if (!zona) return;
         const { data, error } = await supabase.rpc("gemelo_iso_leer", { p_zona_id: zona });
         if (!vigente) return;
         if (error?.code === "PGRST202") cambiar({ revision: 0, muebles: [], pendiente: true });
         else if (error) throw error;
-        else cambiar(data);
+        else if (Array.isArray(data?.muebles)) cambiar(data);
+        else throw new Error("Respuesta de plano inválida");
       } catch {
-        if (vigente) avisar("No se pudo cargar el plano. Ciérralo y vuelve a intentarlo.");
+        if (vigente) cambiar({ revision: 0, muebles: [], pendiente: true, fallo: true });
       }
     }
     leer();
     return () => { vigente = false; };
-  }, [zona]);
+  }, [zona, intento]);
 
-  function salir() {
+  function salir(despues) {
     if (ocupado || (sucio && !window.confirm("¿Descartar los cambios del plano?"))) return;
     if (editando) {
       editar(false);
       marcar(false);
       avisar("");
-    } else cerrar();
+      despues?.();
+    }
   }
 
   async function guardarPlano(plano) {
@@ -58,74 +66,109 @@ export default function Visor({ zona, nombre, muebles, tienda = false, puedeEdit
       editar(false);
     } catch (e) {
       avisar(e.message?.startsWith("GEMELO_ISO_CAMBIO")
-        ? "Cambió el plano o la lista de muebles. No se guardaron tus cambios. Cierra el plano y actualiza la zona."
+        ? "Cambió el plano o la lista de muebles. No se guardaron tus cambios. Sal de la edición y recarga la página."
         : "No se pudo guardar. Revisa tu conexión y permisos. Tus cambios siguen en el editor.");
     } finally {
       guardar(false);
     }
   }
 
-  function abrir(m) {
-    cerrar();
-    abrirMueble(m.dbId);
-  }
+  const filtrando = filtro.pedido || filtro.texto.trim() || capa === "alert";
+  const filas = muebles.map(m => {
+    const ranuras = (m.lados || [m]).flatMap(l => l.niveles.flatMap(n => n.ranuras));
+    const hallado = ranuras.some(r => tienda
+      ? r.productos.some(p => filtro.texto.trim() ? coincideTexto(p, filtro.texto.trim()) : filtro.huecos && p.hueco)
+      : r.cajas.some(c => filtro.pedido ? filtro.pedido.has(r.ubicacion_id + ":" + c.producto_id) : resalte(c, filtro)));
+    return { m, ranuras, hallado };
+  });
+  const foco = filtrando ? filas.filter(f => f.hallado).map(f => f.m.letra) : null;
+  const figuras = new Map(plano?.items.map(mueble => [mueble.dbId, mueble]));
+  const sueltos = plano?.items.filter(m => m.off) ?? [];
+  const abrir = (item, el) => abrirMueble(item.dbId, el);
+  const lista = <div className="gd-lista">
+    {filas.map(({m, ranuras, hallado}) => {
+      const figura = figuras.get(m.id);
+      const ocupadas = ranuras.filter(r => (r.cajas ?? r.productos).length > 0).length;
+      const porcentaje = ranuras.length ? Math.round(ocupadas * 100 / ranuras.length) : 0;
+      const modelo = models[figura?.type]?.[0] ?? (tienda ? nombreTipoMueble(m.tipo) : "Rack industrial");
+      return (
+      <button key={m.id} type="button" aria-label={"Abrir " + (tienda && m.nombre || "mueble " + m.letra)}
+        aria-current={m.id === mueble?.id ? "page" : undefined}
+        className={filtrando ? hallado ? "is-hallado" : "is-atenuado" : ""}
+        onClick={e => abrirMueble(m.id, e.currentTarget)}>
+        <b>{m.letra}</b><span>{m.nombre || "Mueble " + m.letra}
+          <small>{modelo}{figura?.off && " · Sin colocar"}</small>
+        </span>
+        <span className="gd-lista-ocupacion"><small>{ocupadas} de {ranuras.length} ocupadas</small>
+          <progress value={porcentaje} max={100} aria-label={"Ocupación del mueble " + m.letra}/>
+        </span><strong>{porcentaje}%</strong>
+        <span className="gd-mini" aria-hidden="true">{ranuras.map(r => {
+          const grupo = r.cajas ?? r.productos;
+          const edad = filtro.antiguedad && peorAntiguedad(grupo);
+          const pedido = filtro.pedido && grupo.some(c => filtro.pedido.has(r.ubicacion_id + ":" + c.producto_id));
+          const color = pedido ? "is-pedido" : edad ? "is-edad-" + edad : grupo.some(c => c.conteo_pendiente || c.hueco)
+            ? "is-desfase" : grupo.length ? "is-ocupada" : "";
+          return <i key={r.ubicacion_id ?? r.id} className={"gemelo-celda " + color}/>;
+        })}</span>
+      </button>
+    ); })}
+    {agregar}
+  </div>;
 
-  return <CatalogDialog label="Plano isométrico" className="gemelo-iso" onClose={salir}>
-    {error && <div role="alert" className="aviso">{error}</div>}
-    {ocupado && <div role="status" className="aviso">Guardando plano…</div>}
-    {!estado ? <div className="row bar">
-      {!error && <span role="status">Cargando plano…</span>}
-      <button className="btn" onClick={cerrar}>Cerrar</button>
-    </div> : editando && puedeEditar ?
-      <div className="editor" inert={ocupado}>
-        <Editor plano={plano} store={tienda} fullscreen={fullscreen}
-          save={guardarPlano} exit={salir} onDirty={marcar} />
-      </div> : <>
-        <div className="row bar">
-          <h2>{nombre}</h2>
-          <div className="segments row">
-            <button aria-pressed={!planta} onClick={() => verPlanta(false)}><Box />Isométrico</button>
-            <button aria-pressed={planta} onClick={() => verPlanta(true)}><Grid2x2 />Planta</button>
-          </div>
-          <div className="spacer" />
-          <select aria-label="Capa del plano" value={capa} onChange={e => verCapa(e.target.value)}>
-            <option value="normal">Vista general</option>
-            <option value="alert">{tienda ? "Huecos" : "Conteos pendientes"}</option>
-            {!tienda && <option value="age">Antigüedad del conteo</option>}
-          </select>
-          {puedeEditar && !estado.pendiente && <button className="btn primary" onClick={() => editar(true)}><Pencil />Editar plano</button>}
+  return <AccionesPlano>{fullscreen => <>
+    <section className="gd-plano gemelo-plano" aria-label={tienda ? "Plano de tienda" : "Almacén " + nombre}>
+      <div className="gd-herramientas">
+        {mueble && <button type="button" className="gd-volver" onClick={volver}
+          aria-label={tienda ? "Volver al plano" : "Volver a la vista general"}>
+          <ArrowLeft size={18} />Mueble {mueble.letra}
+        </button>}
+        {selector || (!mueble && <h2>{tienda ? "Plano de tienda" : nombre}</h2>)}
+        <span className="gd-total">{mueble ? mueble.nombre : plural(muebles.length, "mueble", "muebles")}</span>
+        <div className="gd-vistas">
+          {puedeEditar && estado && !estado.pendiente &&
+            <button type="button" onClick={() => editar(true)} aria-label="Editar plano" title="Editar plano">
+              <SlidersHorizontal size={16}/><span>Editar plano</span>
+            </button>}
+          {capas && <Menu clase={capa !== "normal" ? "gd-activo" : ""} etiqueta="Capas"
+            titulo={<><Layers size={17}/><span>Capas</span><ChevronDown size={14}/></>}>{capas}</Menu>}
+          {!mueble && !verLista && <button type="button" aria-label={planta ? "Isométrico" : "Planta"}
+            title={planta ? "Cambiar a isométrico" : "Cambiar a planta"} onClick={() => verPlanta(!planta)}>
+            {planta ? <Grid2x2 size={18}/> : <Box size={18}/>}
+          </button>}
+          {mueble ? <Menu clase="gd-muebles" etiqueta="Cambiar de mueble" titulo={<List size={18}/>}>{lista}</Menu>
+            : <button type="button" aria-label={verLista ? "Mostrar plano" : "Lista de muebles"}
+                aria-pressed={verLista} onClick={() => setVerLista(!verLista)}>{verLista ? <Box size={18}/> : <List size={18}/>}</button>}
           {fullscreen}
-          <button className="icon" aria-label="Cerrar plano" onClick={cerrar}><X /></button>
         </div>
-        <Vista plano={plano} estado={estado} tienda={tienda} foco={foco} enfocar={enfocar}
-          abrir={abrir} planta={planta} capa={capa} />
-      </>}
-  </CatalogDialog>;
-}
-
-function Vista({ plano, estado, tienda, foco, enfocar, abrir, planta, capa }) {
-  const { items, s } = plano;
-  return <div className="board">
-    <section className="panel canvas">
-      <Plano items={items} s={s} store={tienda} hover={foco} go={abrir} top={planta} layer={capa} />
-      <footer className="row">
-        <b>{area(s) / 4} m²</b>
-        <span>{capa === "age" ? "Rojo · más de 30 días o sin conteo" : "Selecciona un mueble para abrir sus ranuras."}</span>
+      </div>
+      {estructura}
+      {children || (verLista ? lista : <>
+        {!plano ? <div role="status" className="gd-mensaje">Cargando plano…</div> : <>
+          {estado.pendiente && <div className="gd-mensaje" role="status">
+            {estado.fallo ? "No se pudo leer la distribución. Se muestra una propuesta temporal." : "Vista previa sin guardado."}
+            <button type="button" onClick={() => reintentar(n => n + 1)}>Reintentar</button>
+          </div>}
+          {!!sueltos.length && <div className="gd-sueltos">Sin colocar
+            {sueltos.map(m => <button key={m.dbId} type="button" onClick={() => abrir(m)}>{m.id} · {m.name}</button>)}
+          </div>}
+          <div className="gd-escena">
+            <Plano items={plano.items} s={plano.s} store={tienda} focus={foco} go={abrir} top={planta} layer={capa}/>
+            {!muebles.length && <div className="gd-vacio">Aún no hay muebles en esta zona.{agregar}</div>}
+          </div>
+        </>}
+      </>)}
+      <footer className="gd-leyenda">
+        <span>{tienda ? "Exhibición" : "Con cajas"}</span><span>Vacía</span><span>{tienda ? "Hueco" : "Desfase"}</span>
+        {!mueble && plano && <small><Info size={13}/>{area(plano.s)/4} m² · {estado.revision ? "Plano esquemático" : "Distribución sugerida"}</small>}
       </footer>
     </section>
-    <aside className="panel inspector">
-      <div className="inner">
-        <h3>Muebles · {items.length}</h3>
-        {estado.pendiente ? <p className="warning">Vista previa. El guardado requiere habilitar el plano en la base de datos.</p>
-          : !estado.revision && <small>Distribución sugerida, todavía sin guardar.</small>}
-        {!items.length && <small>Agrega un mueble desde el modo edición del gemelo.</small>}
-        {items.map(m => <button className="entry row" key={m.dbId} onClick={() => abrir(m)}
-          onMouseEnter={() => enfocar(m.id)} onMouseLeave={() => enfocar(null)}
-          onFocus={() => enfocar(m.id)} onBlur={() => enfocar(null)}>
-          <b className="code">{m.id}</b>
-          <span>{m.name}<small>{m.off ? "Sin colocar · " : ""}{m.cells.length} ranuras</small></span>
-        </button>)}
+    {editando && puedeEditar && <CatalogDialog label="Editar plano" className="gemelo-iso" onClose={() => salir()}>
+      {error && <div role="alert" className="aviso">{error}</div>}
+      {ocupado && <div role="status" className="aviso">Guardando plano…</div>}
+      <div className="editor" inert={ocupado}>
+        <Editor plano={plano} muebleInicial={mueble?.letra} store={tienda} fullscreen={fullscreen} save={guardarPlano} exit={() => salir()} onDirty={marcar}
+          onEstructura={editarEstructura && (id => salir(() => editarEstructura(id)))}/>
       </div>
-    </aside>
-  </div>;
+    </CatalogDialog>}
+  </>}</AccionesPlano>;
 }

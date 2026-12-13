@@ -1,14 +1,21 @@
 # Gemelo digital · plano isométrico
 
-En la vista de escritorio o tableta de Almacén y Tienda, abre **Plano isométrico**. El botón de pantalla completa expande el documento cuando el navegador lo permite. Mostrar u ocultar el menú conserva su preferencia anterior. La pantalla completa del navegador solo se activa por interacción del usuario.
+El plano isométrico es la entrada principal de Gemelo digital en Almacén y Tienda, también en celular. La barra del plano permite alternar entre isométrico, planta y lista de muebles. El menú superior reúne las acciones de estructura, navegación y acceso al modo de escaneo o conteo móvil. El botón de pantalla completa expande el documento cuando el navegador lo permite. Mostrar u ocultar el menú conserva su preferencia anterior. La pantalla completa del navegador solo se activa por interacción del usuario.
 
-## Alcance de la primera integración
+## Vistas y flujos
 
-- El plano abre la ficha actual por ID de mueble. Las operaciones de cajas, ranuras compartidas, conteo, reposición, QR, caras y estructura siguen en sus vistas actuales.
+- El plano abre la ficha actual por ID de mueble. Las operaciones de cajas, conteo, reposición, QR, caras y estructura se abren desde el espacio de trabajo nuevo mediante los contratos existentes. Por defecto se utiliza un solo panel de detalle. La ventana rápida sigue disponible como opción.
 - El dibujo resume el contenido. Una ranura con más de cuatro productos muestra tres y el número de restantes. La ficha sigue siendo la referencia para consultar la totalidad de productos y caras.
 - El administrador edita el contorno y las dimensiones en celdas de 0,5 m, con muros, entradas, columnas y pasillos. Una superficie mide entre 2,5 y 30 m por lado. El tamaño inicial de 12 × 10 m es una sugerencia. Hay que medir cada espacio antes de guardar una distribución definitiva.
 - La primera vista de Tienda proyecta el plano porcentual existente. Las figuras sin posición o que no caben pasan a «Sin colocar». En Almacén se propone una distribución inicial. Después del primer guardado, cada mueble nuevo empieza sin colocar. Cambiar la representación visual no cambia el tipo operativo ni las dimensiones del plano porcentual.
-- El plano es una capa independiente. Las posiciones posteriores en el plano porcentual y el isométrico no se sincronizan. Las dos vistas consumen el mismo inventario.
+- El plano es una capa independiente. Las posiciones posteriores en el plano porcentual y el isométrico no se sincronizan. Las dos vistas consumen el mismo inventario. Los administradores acceden al plano porcentual mediante **Modo edición → Distribución histórica (%)**.
+
+## Diferencias pendientes frente a la maqueta
+
+- Crear y eliminar muebles, cambiar niveles, ranuras o caras y editar la orientación en Tienda pasan por los controles de estructura. El editor geométrico tiene un acceso directo. Tienda permite elegir el tipo desde el catálogo visual al crear un mueble. La duplicación de una estructura vacía y el guardado conjunto de estructura y geometría requieren un contrato específico.
+- La búsqueda directa de código de ranura en Almacén se limita a la zona seleccionada. La búsqueda de productos y la apertura por QR siguen resolviendo sus ubicaciones según sus contratos.
+- Para contar hoy permite iniciar la secuencia sugerida en Almacén. Tienda abre sus flujos actuales de conteo por mueble y conteo total. La lista sugerida de la maqueta para Tienda requiere una fuente de prioridades con permisos y actualización de saldos.
+- Falta validar la cámara, la impresión de QR, las medidas físicas y el guardado desde la aplicación con una sesión autenticada en el entorno de destino.
 
 ## Contrato y compatibilidad
 
@@ -20,7 +27,7 @@ Las tablas privadas `gemelo.iso_plano` y `gemelo.iso_posicion` solo contienen el
 
 ## Bloqueo para integrar
 
-**Pendiente en destino.** La migración [20261212230000_gemelo_isometrico.sql](../supabase/migrations/20261212230000_gemelo_isometrico.sql) bloquea la integración con guardado compartido. Verificar que estén aplicadas las migraciones históricas de gemelo digital, mejoras y tienda del 8 y 9 de diciembre de 2026. Revisar las firmas presentes en destino antes de aplicar.
+**Verificación en destino.** Ness informó que aplicó la migración y ejecutó la consulta de verificación. La migración [20261212230000_gemelo_isometrico.sql](../supabase/migrations/20261212230000_gemelo_isometrico.sql) bloquea la integración con guardado compartido. Verificar que estén aplicadas las migraciones históricas de gemelo digital, mejoras y tienda del 8 y 9 de diciembre de 2026. Revisar las firmas presentes en destino antes de aplicar.
 
 1. El [ensayo](../supabase/ensayos/20261212230000_gemelo_isometrico_ENSAYO.sql) se ejecuta en laboratorio desechable con los prerrequisitos y una cuenta de administrador de prueba. La excepción final es intencional. En la prueba local de Tienda se obtuvo revisión 1, dos muebles y una superficie de 24 × 20 celdas con una entrada. Tras el rollback se verificó la ausencia de la tabla nueva.
 2. Ness revisa los resultados. La aplicación en destino queda a cargo de Ness o requiere su autorización explícita.

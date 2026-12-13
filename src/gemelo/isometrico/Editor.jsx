@@ -13,11 +13,11 @@ function Step({label,v,min=1,max=8,on,unit=1,suffix=''}) {
 function relocate({items,s}){
   for(const a of items)if(!a.off&&!fits(a,s,items))a.off=true
 }
-export default function Editor({plano,store,save,exit,onDirty,fullscreen}){
+export default function Editor({plano,store,save,exit,onDirty,fullscreen,muebleInicial,onEstructura}){
   const [history,stack]=useState([plano])
   const inicial=useRef(plano)
   const [index,at]=useState(0)
-  const [id,pick]=useState(null),[page,tab]=useState('surface')
+  const [id,pick]=useState(muebleInicial ?? null),[page,tab]=useState(muebleInicial ? 'muebles' : 'surface')
   const [top,view]=useState(false),[hide,toggle]=useState(false)
   const [tool,pen]=useState('cut')
   const [notice,warn]=useState(''),[ghost,preview]=useState(null)
@@ -147,11 +147,13 @@ export default function Editor({plano,store,save,exit,onDirty,fullscreen}){
           <div className="paint">{tools.map(([key,name,Icon])=><button key={key} aria-pressed={key===tool} onClick={()=>pen(key)}><Icon/>{name}</button>)}</div>
           <small>Los muebles afectados pasan a «Sin colocar» con sus productos y ranuras.</small>
           <button className="btn primary" onClick={()=>choose(null)}>Continuar con muebles<ChevronRight/></button>
-        </>:!m?<><h3>En esta zona</h3><small>Para crear muebles o modificar ranuras, usa el modo edición del gemelo.</small>
+        </>:!m?<><h3>En esta zona</h3><small>Para cambiar las ranuras o los niveles, abre la estructura del mueble.</small>
+          {onEstructura && <button className="btn" onClick={() => onEstructura()}>Administrar muebles</button>}
           {items.map(a=><button className="row entry" key={a.id} onClick={()=>choose(a)}><b className="code">{a.id}</b>{a.name}<span className="spacer"/><ChevronRight size={15}/></button>)}
         </>:<>
           <div className="row between"><button className="link" onClick={()=>choose(null)}><ArrowLeft/>Muebles</button><b>Mueble {id}</b></div>
           <strong>{m.name}</strong>
+          {onEstructura && <button className="btn" onClick={() => onEstructura(m.dbId)}>Editar niveles y ranuras</button>}
           <label>Modelo<select value={m.type} onChange={e=>patch({type:e.target.value})}>{Object.entries(models).map(([k,[name]])=><option key={k} value={k}>{name}</option>)}</select></label>
           <button className="btn" onClick={()=>patch({turn:!m.turn})}><RotateCw/>Girar 90°</button>
           <Step label="Largo" min={2} max={14} v={m.w} unit={.5} suffix=" m" on={w=>patch({w})}/>

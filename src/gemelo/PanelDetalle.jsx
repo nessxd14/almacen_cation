@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Maximize2, QrCode, X } from "lucide-react";
 import QRCode from "qrcode";
 import { Boton, Dato, Rotulo } from "./ui";
+import Ocupacion from "./isometrico/Ocupacion";
 import Historial from "./Historial";
 import ParaContarHoy from "./ParaContarHoy";
 import { enlaceFicha } from "../lib/fichaProducto";
@@ -32,24 +33,16 @@ const Antiguedad = ({ caja }) => (
   </span>
 );
 
-export function ResumenZona({ zona, version, onAbrir, onContarHoy }) {
+export function ResumenZona({ zona, version, onAbrir, onContarHoy, onIniciarConteo, onAlertas }) {
   const muebles = zona.muebles.map((m) => ({ mueble: m, ...resumenMueble(m) }));
   const suma = (campo) => muebles.reduce((s, m) => s + m[campo], 0);
-  const ranuras = suma("ranuras");
   return (
     <div className="gemelo-aparecer flex flex-col gap-4">
-      <Rotulo>Resumen de {zona.codigo}</Rotulo>
-      <div className="grid grid-cols-2 gap-2">
-        <Dato titulo="Muebles" valor={muebles.length} />
-        <Dato titulo="Ranuras" valor={ranuras} nota={plural(suma("ocupadas"), "ocupada", "ocupadas")} />
-        <Dato titulo="Cajas" valor={suma("cajas")} />
-        <Dato titulo="Desfases" valor={suma("desfases")} naranja />
-      </div>
-      <Barra titulo="Ocupación total" porcentaje={ranuras ? Math.round((suma("ocupadas") / ranuras) * 100) : 0} />
-      <ParaContarHoy zonaId={zona.id} version={version} onElegir={onContarHoy} />
+      <Ocupacion muebles={zona.muebles} alertas={suma("desfases")} onAlertas={onAlertas} onAbrir={onAbrir} />
+      <ParaContarHoy zonaId={zona.id} version={version} onElegir={onContarHoy} onIniciar={onIniciarConteo} />
       {muebles.length > 0 && (
-        <div>
-          <Rotulo className="mb-2">Desfases por mueble</Rotulo>
+        <details className="gd-desglose">
+          <summary>Desfases por mueble</summary>
           <div className="flex flex-col gap-1.5">
             {muebles.map(({ mueble, desfases }) => (
               <button key={mueble.id} type="button" onClick={() => onAbrir(mueble.id)}
@@ -62,7 +55,7 @@ export function ResumenZona({ zona, version, onAbrir, onContarHoy }) {
               </button>
             ))}
           </div>
-        </div>
+        </details>
       )}
     </div>
   );
@@ -116,7 +109,11 @@ export function PanelRanura({
           <button key={caja.producto_id} type="button" onClick={() => onCaja(ranura, caja)}
             className="flex min-h-12 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-left">
             <span className={`w-1.5 self-stretch rounded ${caja.tipo === "libro" ? "bg-violet-600" : "bg-blue-600"}`} />
-            <span className="flex-1 text-[13px] font-medium">{caja.nombre}</span>
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-[13px] font-medium">
+              <span>{caja.nombre}</span>
+              {caja.sku_interno && <small className="text-[11px] text-slate-500">{caja.sku_interno}</small>}
+              {caja.conteo_pendiente && <small className="text-[11px] text-orange-700">Desfase pendiente</small>}
+            </span>
             <span className="flex flex-col items-end leading-tight">
               <span className="gemelo-numero text-lg">{cantidad(caja.cantidad_base)}</span>
               <span className="text-[11px] text-slate-500">{nombreUnidad(caja.unidad_base, caja.cantidad_base)}</span>

@@ -71,12 +71,12 @@ async function montar(rol = 'admin') {
   await act(async () => { root.render(<GemeloDigitalApp />); });
   await esperar();
 }
-const boton = (texto, base = document.body) => [...base.querySelectorAll('button')]
+const boton = (texto, base = document.body) => [...base.querySelectorAll('button,[role="button"]')]
   .find((b) => b.getAttribute('aria-label') === texto || b.textContent.trim() === texto);
 async function pulsar(elemento) {
   const destino = typeof elemento === 'string' ? boton(elemento) : elemento;
   expect(destino, `no se encontró ${elemento}`).toBeTruthy();
-  await act(async () => { destino.click(); });
+  await act(async () => { destino.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
   await esperar();
 }
 async function escribir(input, valor) {
@@ -149,8 +149,11 @@ describe('Gemelo de la Tienda', () => {
   it('en celular permite contar Tienda sin controles de estructura', async () => {
     vi.spyOn(window, 'matchMedia').mockImplementation((q) => ({ matches: q === '(max-width: 767px)', addEventListener() {}, removeEventListener() {} }));
     await montar();
-    expect(document.body.textContent).toContain('Contar stock de Tienda');
+    expect(document.querySelector('.gd-escena')).toBeTruthy();
     expect(llamadas('tienda_gemelo')).toHaveLength(1);
+    await pulsar('Modo celular');
+    expect(document.body.textContent).toContain('Contar stock de Tienda');
+    expect(llamadas('tienda_gemelo')).toHaveLength(2);
   });
 
   it('en 360 px registra un conteo desde la lista con el saldo esperado', async () => {
@@ -158,6 +161,7 @@ describe('Gemelo de la Tienda', () => {
     vi.spyOn(window, 'matchMedia').mockImplementation((q) => ({ matches: q === '(max-width: 767px)', addEventListener() {}, removeEventListener() {} }));
     await montar();
     expect([...document.querySelectorAll('button')].some(b => b.textContent.includes('RESMA CARTA'))).toBe(false);
+    await pulsar('Modo celular');
     await escribir(document.querySelector('section input'), 'resma');
     const fila = [...document.querySelectorAll('button')].find(b => b.textContent.includes('RESMA CARTA'));
     await pulsar(fila);
@@ -227,8 +231,7 @@ describe('Gemelo de la Tienda', () => {
     expect(texto).toContain('traslado TR-0007');
     expect(texto).toContain('En almacén: 65 unidades');
     expect([...panel().querySelectorAll('button.gemelo-numero')].map((b) => b.textContent)).toEqual(['A-0-2', 'C2-2-3']);
-    // También abre la ventana flotante del producto.
-    expect(document.querySelector('[role="dialog"][aria-label="RESMA CARTA en C2-2-3"]')).toBeTruthy();
+    expect(document.querySelector('[role="dialog"][aria-label="RESMA CARTA en C2-2-3"]')).toBeNull();
   });
 
   it('el vendedor marca huecos pero no los quita ni cambia lo exhibido', async () => {
@@ -310,10 +313,21 @@ describe('Gemelo de la Tienda', () => {
     expect(resultado.textContent).toContain('A-0-1');
   });
 
+  it('el catálogo visual crea el tipo de mueble seleccionado', async () => {
+    await montar('admin');
+    await pulsar('+ Mueble');
+    const dialogo = document.querySelector('dialog');
+    await pulsar(boton('Góndola', dialogo));
+    expect(boton('Góndola', dialogo).getAttribute('aria-pressed')).toBe('true');
+    await pulsar(boton('Crear mueble', dialogo));
+    expect(llamadas('tienda_mueble_crear')[0].args).toMatchObject({ p_tipo: 'gondola', p_caras: 1 });
+  });
+
   it('en modo edición arrastrar un mueble guarda su lugar en el plano, encajado de 2 en 2', async () => {
     await montar('admin');
     await pulsar('Modo edición');
-    document.querySelector('.gemelo-plano').getBoundingClientRect = rect(0, 0, 1000, 500);
+    await pulsar('Distribución histórica (%)');
+    document.querySelector('dialog .gemelo-plano').getBoundingClientRect = rect(0, 0, 1000, 500);
     const bloque = boton('Mover Góndola central');
     const evento = (tipo, x, y) => new PointerEvent(tipo, { bubbles: true, clientX: x, clientY: y, pointerId: 1 });
     await act(async () => { bloque.dispatchEvent(evento('pointerdown', 500, 200)); });
