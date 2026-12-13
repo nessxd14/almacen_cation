@@ -13,7 +13,8 @@ function celdas(mueble) {
         alert: Boolean(c.hueco || c.conteo_pendiente),
       }));
       const code = r.codigo ?? [mueble.letra, nivel, r.ranura].join("-");
-      return { uid, face: cara, level: nivel, code, ...productos[0], more: productos.slice(1) };
+      return { uid, face: cara, level: nivel, slot: r.ranura ?? Number(code.split("-").at(-1)), code,
+        bloqueada: Boolean(r.bloqueo_motivo), ...productos[0], more: productos.slice(1) };
     })
   ));
 }
@@ -53,11 +54,17 @@ export function armarPlano(muebles, datos, tienda) {
   return { s, items };
 }
 
-export function parametros(zona, revision, { s, items }) {
+export function parametros(zona, revision, { s, items, bajas = [] }) {
+  const guardarFigura = ({ x, y, w, d, h, type, turn, off }) => ({
+    x: off ? 0 : x, y: off ? 0 : y, w, d, h, type, turn, off,
+  });
+  const altas = items.filter(m => m.dbId == null);
   return {
     p_zona_id: zona, p_revision: revision, p_superficie: s,
-    p_muebles: items.map(({ dbId, x, y, w, d, h, type, turn, off }) => ({
-      id: dbId, x: off ? 0 : x, y: off ? 0 : y, w, d, h, type, turn, off,
-    })),
+    p_muebles: items.filter(m => m.dbId != null).map(m => ({ id: m.dbId, ...guardarFigura(m) })),
+    ...(altas.length || bajas.length ? { p_bajas: bajas, p_altas: altas.map(m => ({
+      origen: m.origen ?? null, nombre: m.name,
+      figura: guardarFigura(m), ranuras: m.cells.map(c => [c.face, c.level, c.slot]),
+    })) } : {}),
   };
 }

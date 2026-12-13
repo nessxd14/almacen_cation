@@ -1,6 +1,6 @@
 import {useRef,useState} from 'react'
-import {ArrowLeft,Undo2,Redo2,Check,Plus,Minus,Grid2x2,Box,RotateCw,PanelTop,Columns2,DoorOpen,Footprints,SquareDashed,Eye,EyeOff,Move,ChevronRight} from 'lucide-react'
-import Plano from './Plano'
+import {ArrowLeft,Undo2,Redo2,Check,Plus,Minus,Grid2x2,Box,RotateCw,PanelTop,Columns2,DoorOpen,Footprints,SquareDashed,Eye,EyeOff,Move,ChevronRight,Copy,Trash2} from 'lucide-react'
+import Plano, {MiniMueble} from './Plano'
 import {area,room,keyOf,dims,fits,models,vacant} from './modelo'
 const tools=[
   ['floor','Piso',Grid2x2],['cut','Recortar',SquareDashed],['wall','Muro',PanelTop],
@@ -13,6 +13,18 @@ function Step({label,v,min=1,max=8,on,unit=1,suffix=''}) {
 function relocate({items,s}){
   for(const a of items)if(!a.off&&!fits(a,s,items))a.off=true
 }
+function posiciones(caras, niveles, ranuras) {
+  const celdas = [];
+  for (let face = 1; face <= caras; face++) {
+    for (let level = 0; level < niveles; level++) {
+      for (let slot = 1; slot <= ranuras; slot++) celdas.push({ face, level, slot });
+    }
+  }
+  return celdas;
+}
+const celdasVacias = (id, celdas) => celdas.map(({ face, level, slot }) => ({
+  uid: [id, face, level, slot].join("-"), face, level, slot,
+}));
 export default function Editor({plano,store,save,exit,onDirty,fullscreen,muebleInicial,onEstructura}){
   const [history,stack]=useState([plano])
   const inicial=useRef(plano)
@@ -22,9 +34,12 @@ export default function Editor({plano,store,save,exit,onDirty,fullscreen,muebleI
   const [tool,pen]=useState('cut')
   const [notice,warn]=useState(''),[ghost,preview]=useState(null)
   const gesture=useRef(null)
+  const consecutivo = useRef(0);
+  const [catalogo, verCatalogo] = useState(false);
   const current=history[index]
   const {s,items}=ghost||current
   const m=items.find(a=>a.id===id)
+  const retirados = inicial.current.items.filter(inicial => !current.items.some(i => i.dbId === inicial.dbId));
   const paint=page==='surface'
   const loose=items.filter(a=>a.off)
   function commit(next){
@@ -39,7 +54,27 @@ export default function Editor({plano,store,save,exit,onDirty,fullscreen,muebleI
     commit(next)
   }
   function choose(a){
-    pick(a?.id||null);tab('muebles');warn('')}
+    pick(a?.id||null);tab('muebles');warn('');verCatalogo(false)}
+  function agregarBorrador(tipo, original) {
+    const id = "N" + (++consecutivo.current);
+    const [nombre, w, d, h] = models[tipo];
+    const estructura = original ? null : { caras: store && tipo === "gondola" ? 2 : 1, niveles: 4, ranuras: 4 };
+    const cells = celdasVacias(id, original?.cells ?? posiciones(estructura.caras, estructura.niveles, estructura.ranuras));
+    const nuevo = {
+      id, type: tipo, w: original?.w ?? w, d: original?.d ?? d, h: original?.h ?? h,
+      name: original ? (original.name.slice(0, 92) + " · copia") : nombre,
+      turn: original?.turn ?? false, x: 0, y: 0, cells, estructura,
+      origen: original?.dbId ?? original?.origen ?? null,
+    };
+    Object.assign(nuevo, vacant(nuevo, s, items));
+    commit({ s, items: [...items, nuevo] });
+    choose(nuevo);
+  }
+  function cambiarEstructura(cambios) {
+    const estructura = { ...m.estructura, ...cambios };
+    const { caras, niveles, ranuras } = estructura;
+    patch({ estructura, cells: celdasVacias(m.id, posiciones(caras, niveles, ranuras)) });
+  }
   function patch(changes){
     const a={...m,...changes}
     if(!a.off&&!fits(a,s,items)){warn('No cabe ahí. Deja el pasillo libre y evita otros muebles.');return}
@@ -104,7 +139,10 @@ export default function Editor({plano,store,save,exit,onDirty,fullscreen,muebleI
   }
   function done(){
     if(!area(s)){warn('Hace falta una superficie.');return}
-    save(current)
+    if (retirados.length && !window.confirm(
+      "Al guardar se eliminarán del gemelo estos muebles vacíos y sus ranuras: " + retirados.map(i => i.id).join(", ") + ".",
+    )) return;
+    save({ ...current, bajas: retirados.map(i => i.dbId) })
   }
   const tips=paint?'Arrastra sobre la cuadrícula para pintar un rectángulo. Usa Piso para restaurar.':m?.off?'Toca el piso para colocar el mueble.':'Arrastra un mueble para moverlo. En planta, estira su esquina azul.'
   return <div className="studio">
@@ -134,6 +172,7 @@ export default function Editor({plano,store,save,exit,onDirty,fullscreen,muebleI
         </div>
         <div className="inner">
         {notice&&<p role="alert" className="warning">{notice}</p>}
+        {!!retirados.length && <p className="warning">Pendientes de eliminar al guardar · {retirados.map(i => i.id).join(", ")}</p>}
         {!!loose.length&&<div className="tray">Sin colocar {loose.map(a=><button key={a.id} onClick={()=>choose(a)}>{a.id}</button>)}</div>}
         {paint?<><h3>Dimensiones</h3>
           <Step label="Ancho" v={s.w} min={5} max={60} unit={.5} suffix=" m" on={v=>size('w',v)}/>
@@ -148,12 +187,37 @@ export default function Editor({plano,store,save,exit,onDirty,fullscreen,muebleI
           <small>Los muebles afectados pasan a «Sin colocar» con sus productos y ranuras.</small>
           <button className="btn primary" onClick={()=>choose(null)}>Continuar con muebles<ChevronRight/></button>
         </>:!m?<><h3>En esta zona</h3><small>Para cambiar las ranuras o los niveles, abre la estructura del mueble.</small>
+          <button className="btn primary" aria-expanded={catalogo} onClick={() => verCatalogo(!catalogo)}><Plus/>Nuevo mueble</button>
+          {catalogo && <div className="presets" aria-label="Catálogo del plano">
+            {Object.entries(models).map(([tipo,[nombre]]) => <button key={tipo} onClick={() => agregarBorrador(tipo)}>
+              <span className="iso-mini"><MiniMueble tipo={tipo}/></span>{nombre}
+            </button>)}
+          </div>}
           {onEstructura && <button className="btn" onClick={() => onEstructura()}>Administrar muebles</button>}
-          {items.map(a=><button className="row entry" key={a.id} onClick={()=>choose(a)}><b className="code">{a.id}</b>{a.name}<span className="spacer"/><ChevronRight size={15}/></button>)}
+          {items.map(a=><button className="row entry" key={a.id} aria-label={"Seleccionar mueble " + a.id} onClick={()=>choose(a)}><b className="code">{a.id}</b>{a.name}<span className="spacer"/><ChevronRight size={15}/></button>)}
         </>:<>
           <div className="row between"><button className="link" onClick={()=>choose(null)}><ArrowLeft/>Muebles</button><b>Mueble {id}</b></div>
-          <strong>{m.name}</strong>
-          {onEstructura && <button className="btn" onClick={() => onEstructura(m.dbId)}>Editar niveles y ranuras</button>}
+          {m.dbId != null ? <>
+            <strong>{m.name}</strong>
+            {onEstructura && <button className="btn" onClick={() => onEstructura(m.dbId)}>Editar niveles y ranuras</button>}
+            {m.cells.length > 0 && <button className="btn" onClick={() => agregarBorrador(m.type, m)}><Copy/>Duplicar vacío</button>}
+            <button className="btn" disabled={m.cells.some(c => c.p || c.bloqueada)}
+              onClick={() => { commit({ s, items: items.filter(i => i.id !== m.id) }); choose(null); }}>
+              <Trash2/>Eliminar mueble vacío
+            </button>
+            {m.cells.some(c => c.p || c.bloqueada) && <small>Para eliminarlo, primero vacía y desbloquea sus ranuras.</small>}
+          </> : <>
+            <label>Nombre<input value={m.name} maxLength={100} onChange={e => patch({ name: e.target.value })}/></label>
+            <small>{m.origen ? "Copia sin productos ni bloqueos. Conserva las ranuras y caras del original." : "Mueble nuevo. Se crea al guardar el plano."}</small>
+            {m.estructura && <>
+              {store && <Step label="Caras" v={m.estructura.caras} max={2} on={caras => cambiarEstructura({ caras })}/>}
+              <Step label="Niveles por cara" v={m.estructura.niveles} max={10} on={niveles => cambiarEstructura({ niveles })}/>
+              <Step label="Ranuras por nivel" v={m.estructura.ranuras} on={ranuras => cambiarEstructura({ ranuras })}/>
+            </>}
+            <button className="btn" onClick={() => { commit({ s, items: items.filter(i => i.id !== m.id) }); choose(null); }}>
+              <Trash2/>Quitar del borrador
+            </button>
+          </>}
           <label>Modelo<select value={m.type} onChange={e=>patch({type:e.target.value})}>{Object.entries(models).map(([k,[name]])=><option key={k} value={k}>{name}</option>)}</select></label>
           <button className="btn" onClick={()=>patch({turn:!m.turn})}><RotateCw/>Girar 90°</button>
           <Step label="Largo" min={2} max={14} v={m.w} unit={.5} suffix=" m" on={w=>patch({w})}/>

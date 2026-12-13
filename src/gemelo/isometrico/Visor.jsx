@@ -12,7 +12,7 @@ import Editor from "./Editor";
 import Plano from "./Plano";
 import "./isometrico.css";
 
-export default function Visor({ zona, nombre, muebles, tienda = false, puedeEditar, abrirMueble, selector, capas, filtro = { texto: "" }, mueble, volver, children, estructura, agregar, editarEstructura }) {
+export default function Visor({ zona, nombre, muebles, tienda = false, puedeEditar, abrirMueble, selector, capas, filtro = { texto: "" }, mueble, volver, children, estructura, agregar, editarEstructura, recargarMuebles }) {
   const [estado, cambiar] = useState(null);
   const [editando, editar] = useState(false);
   const [sucio, marcar] = useState(false);
@@ -59,13 +59,17 @@ export default function Visor({ zona, nombre, muebles, tienda = false, puedeEdit
     avisar("");
     const args = parametros(zona, estado.revision, plano);
     try {
-      const { data, error } = await supabase.rpc("gemelo_iso_guardar", args);
+      const conEstructura = Boolean(args.p_altas);
+      const { data, error } = await supabase.rpc(conEstructura ? "gemelo_iso_guardar_estructura" : "gemelo_iso_guardar", args);
       if (error) throw error;
-      cambiar({ revision: data, muebles: args.p_muebles, superficie: args.p_superficie });
+      cambiar(conEstructura ? data : { revision: data, muebles: args.p_muebles, superficie: args.p_superficie });
       marcar(false);
       editar(false);
+      if (conEstructura) recargarMuebles?.();
     } catch (e) {
-      avisar(e.message?.startsWith("GEMELO_ISO_CAMBIO")
+      avisar(args.p_altas && e.code === "PGRST202"
+        ? "Falta habilitar el guardado de muebles desde el plano. Tus cambios siguen en el editor."
+        : e.message?.startsWith("GEMELO_ISO_CAMBIO")
         ? "Cambió el plano o la lista de muebles. No se guardaron tus cambios. Sal de la edición y recarga la página."
         : "No se pudo guardar. Revisa tu conexión y permisos. Tus cambios siguen en el editor.");
     } finally {

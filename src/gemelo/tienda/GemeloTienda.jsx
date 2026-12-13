@@ -442,7 +442,7 @@ export default function GemeloTienda({ tablet, selector, onCelular }) {
               <Boton onClick={() => setMoviendo(null)}>Cancelar</Boton>
             </div>
           )}
-          <Visor key={datos.zona_id} tienda zona={datos.zona_id} nombre="Tienda" muebles={muebles}
+          <Visor key={datos.zona_id} tienda zona={datos.zona_id} nombre="Tienda" muebles={muebles} recargarMuebles={recargar}
             puedeEditar={permisos.estructura} abrirMueble={abrirMueble}
             mueble={mueble} volver={verPlano} filtro={filtro}
             editarEstructura={permisos.estructura && (id => {

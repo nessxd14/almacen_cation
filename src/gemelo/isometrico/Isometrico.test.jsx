@@ -14,7 +14,7 @@ const cajas = Array.from({ length: 6 }, (_, i) => ({
   producto_id: 10 + i, tamano_caja: "chica", conteo_pendiente: i === 5, cantidad_base: 40,
 }));
 const rack = { id: 572, letra: "AA", nombre: "Oficina", niveles: [
-  { nivel: 0, ranuras: [{ ubicacion_id: 789, codigo: "AA-0-1", cajas }] },
+  { nivel: 0, ranuras: [{ ubicacion_id: 789, codigo: "AA-0-1", ranura: 1, cajas }] },
 ] };
 const vacio = { revision: 0, superficie: null, muebles: [] };
 
@@ -101,6 +101,54 @@ it("un lector ve el plano guardado sin herramientas de edición", async () => {
   await abrir(vi.fn(), false);
   expect(document.body.textContent).toContain("12 m²");
   expect(boton("Editar plano")).toBeUndefined();
+});
+
+it("duplica en el borrador sin copiar productos y guarda la geometría y el alta juntas", async () => {
+  supabase.rpc.mockResolvedValueOnce({ data: vacio })
+    .mockResolvedValueOnce({ error: { code: "PGRST202", message: "Sin migración" } });
+  await abrir(vi.fn());
+  await pulsar("Editar plano");
+  await pulsar("2 · Muebles (1)");
+  await pulsar("Seleccionar mueble AA");
+  await pulsar("Duplicar vacío");
+  expect(supabase.rpc).toHaveBeenCalledTimes(1);
+  await pulsar("Deshacer");
+  expect(boton("2 · Muebles (1)")).toBeTruthy();
+  await pulsar("Rehacer");
+  await pulsar("Guardar plano");
+  const [rpc, args] = supabase.rpc.mock.lastCall;
+  expect(rpc).toBe("gemelo_iso_guardar_estructura");
+  expect(args.p_bajas).toEqual([]);
+  expect(args.p_muebles.map(m => m.id)).toEqual([572]);
+  expect(args.p_altas).toEqual([{
+    origen: 572, nombre: "Oficina · copia", ranuras: [[1, 0, 1]],
+    figura: { x: 0, y: 0, w: 8, d: 2, h: 220, type: "rack", turn: false, off: false },
+  }]);
+  expect(document.querySelector('[role="alert"]').textContent).toContain("Tus cambios siguen en el editor");
+  expect(boton("2 · Muebles (2)")).toBeTruthy();
+});
+
+it("crea un mueble del catálogo con sus ranuras y pide recargar el inventario de la zona al guardar", async () => {
+  const recargarMuebles = vi.fn();
+  supabase.rpc.mockResolvedValueOnce({ data: vacio }).mockResolvedValueOnce({
+    data: { revision: 1, superficie: { w: 24, d: 20, tiles: {} }, muebles: [], creados: 1 },
+  });
+  await act(async () => root.render(<Visor zona={9} nombre="Zona" muebles={[]} puedeEditar
+    abrirMueble={vi.fn()} recargarMuebles={recargarMuebles}/>));
+  await pulsar("Editar plano");
+  await pulsar("Continuar con muebles");
+  await pulsar("Nuevo mueble");
+  await pulsar("Vitrina");
+  await pulsar("Reducir Ranuras por nivel");
+  await pulsar("Guardar plano");
+  const [, args] = supabase.rpc.mock.lastCall;
+  expect(args.p_muebles).toEqual([]);
+  expect(args.p_altas[0]).toMatchObject({
+    origen: null, nombre: "Vitrina",
+    figura: { type: "vitrina", x: 0, y: 0, off: false },
+  });
+  expect(args.p_altas[0].ranuras).toHaveLength(12);
+  expect(recargarMuebles).toHaveBeenCalledOnce();
 });
 
 it("Escape sale de la pantalla nativa sin cancelar el plano ni cambiar el menú", async () => {

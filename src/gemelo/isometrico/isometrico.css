@@ -46,6 +46,8 @@
   .studio .rack {cursor:move}
   .drawing .map {inset:3% 3% 10%;width:94%;height:87%}
   .presets button svg {height:34px}
+  .presets .iso-mini svg {width:64px;height:43px}
+  .inner label input {width:100%;min-height:36px;border:1px solid #dfe7f1;border-radius:8px;padding:6px 9px}
   .tabs{border-bottom:1px solid var(--line);gap:0}
   .tabs button{flex:1;height:55px;border-bottom:3px solid transparent;color:#657793;font-size:13px}
   .tabs .active{color:var(--blue);background:#f5f8ff;border-color:var(--blue)}

@@ -603,7 +603,7 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector }) {
               <Boton onClick={() => { setMoviendo(null); setColocando(null); }}>Cancelar</Boton>
             </div>
           )}
-          <Visor key={zonaId} zona={zonaLista?.id} nombre={zonaLista?.codigo} muebles={zonaLista?.muebles || []}
+          <Visor key={zonaId} zona={zonaLista?.id} nombre={zonaLista?.codigo} muebles={zonaLista?.muebles || []} recargarMuebles={recargar}
             puedeEditar={esAdmin && zonaLista?.estado === "activo"} abrirMueble={abrirMueble}
             mueble={mueble} volver={verPlano} filtro={filtro}
             editarEstructura={esAdmin && (id => {
