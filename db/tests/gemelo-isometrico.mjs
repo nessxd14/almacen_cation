@@ -178,4 +178,71 @@ export async function probarIsometrico({ db, leer, uno, falla, como, ADMIN, GERE
     await db.exec("rollback");
   }
   console.log("Altas OK · transacción, copia exacta, aprobaciones y sin stock");
+
+  const ajustes = "20261213222000_gemelo_iso_ajustes";
+  const sqlAjustes = leer("../../supabase/migrations/" + ajustes + ".sql");
+  const ensayoAjustes = leer("../../supabase/ensayos/" + ajustes + "_ENSAYO.sql");
+  assert.ok(ensayoAjustes.replaceAll("\r", "").includes(sqlAjustes.trim().replaceAll("\r", "")));
+  await assert.rejects(db.exec(ensayoAjustes), /ENSAYO OK · revisión 1, niveles 2, ranura original preservada/);
+  await db.exec("rollback");
+  assert.equal(await uno("select to_regprocedure('public.gemelo_iso_guardar_distribucion(bigint,bigint,jsonb,jsonb,jsonb,jsonb,jsonb)')"), null);
+  await db.exec(sqlAjustes);
+  const [permisoAjustes] = (await db.query(leer("../../supabase/tests/" + ajustes + "_VERIFICAR.sql"))).rows;
+  assert.ok(permisoAjustes.prosecdef && !permisoAjustes.anon && permisoAjustes.autenticado && permisoAjustes.servicio);
+  const guardarDistribucion = "select gemelo_iso_guardar_distribucion($1,$2,$3,$4,$5,$6,$7)";
+  async function rechazaDistribucion(params, mensaje) {
+    await db.exec("savepoint distribucion");
+    try { await falla(guardarDistribucion, params, mensaje); }
+    finally { await db.exec("rollback to distribucion; release distribucion"); }
+  }
+  const preparar = (zona, revision, figuras, cambios) => [
+    zona, revision, JSON.stringify(piso), JSON.stringify(figuras), "[]", "[]", JSON.stringify(cambios),
+  ];
+  await db.exec("begin");
+  try {
+    const antesAlmacen = { caras: 1, nombre: null, nota1: null, nota2: null, ranuras: [[1,0,1],[1,0,2],[1,1,1],[1,1,2]] };
+    const despuesAlmacen = { ...antesAlmacen, nombre: "Rack ampliado", ranuras: [[1,0,1],[1,0,2],[1,0,3],[1,1,1]] };
+    const cambiosAlmacen = [{ id: rack, antes: antesAlmacen, despues: despuesAlmacen }];
+    const originalAlmacen = await uno("select id from ubicacion where mueble_id=$1 and mueble_nivel=0 and mueble_ranura=1", [rack]);
+    const ultimoAlmacen = await uno("select id from ubicacion where mueble_id=$1 and mueble_nivel=1 and mueble_ranura=2", [rack]);
+    await db.query("select gemelo_ranura_bloquear($1,'Reservada')", [ultimoAlmacen]);
+    await rechazaDistribucion(preparar(zona, 1, [retirada], cambiosAlmacen), /Desbloquea/);
+    await db.query("select gemelo_ranura_desbloquear($1)", [ultimoAlmacen]);
+    await rechazaDistribucion(preparar(zona, 1, [{ ...retirada, x: 30, off: false }], cambiosAlmacen), /fuera de la superficie/);
+    assert.equal(await uno("select nombre from mueble where id=$1", [rack]), null);
+    assert.equal((await uno(guardarDistribucion, preparar(zona, 1, [retirada], cambiosAlmacen))).revision, 2);
+    assert.equal(await uno("select id from ubicacion where mueble_id=$1 and mueble_nivel=0 and mueble_ranura=1", [rack]), originalAlmacen);
+    await rechazaDistribucion(preparar(zona, 2, [retirada], cambiosAlmacen), /otra persona cambió la estructura/);
+
+    const antesTienda = await uno(`select jsonb_build_object('caras',m.caras,'nombre',m.nombre,'nota1',m.cara1_nota,'nota2',m.cara2_nota,
+      'ranuras',(select jsonb_agg(jsonb_build_array(cara,nivel,ranura) order by cara,nivel,ranura) from exhibicion_ranura where mueble_id=m.id))
+      from mueble m where id=$1`, [a]);
+    const despuesTienda = { ...antesTienda, caras: 2, nota1: "Hacia el pasillo", nota2: "Hacia caja", ranuras: [
+      ...antesTienda.ranuras, [2,0,1], [2,0,2], [2,1,1],
+    ] };
+    const cambiosTienda = [{ id: a, antes: antesTienda, despues: despuesTienda }];
+    const lugar = await uno("select id from exhibicion_ranura where mueble_id=$1 and cara=1 and nivel=0 and ranura=1", [a]);
+    await db.query("select tienda_exhibir(1,$1)", [lugar]);
+    await rechazaDistribucion(preparar(zonaTienda, 2, ambas, cambiosTienda), /Vacía y desbloquea el mueble/);
+    const quitarConProducto = { ...antesTienda, ranuras: [[1,0,1]] };
+    // Ocupa también la última ranura del nivel inferior. El ajuste la eliminaría.
+    const ultima = await uno("select id from exhibicion_ranura where mueble_id=$1 and cara=1 and nivel=0 and ranura=3", [a]);
+    await db.query("select tienda_exhibir(1,$1)", [ultima]);
+    await rechazaDistribucion(preparar(zonaTienda, 2, ambas, [{ id: a, antes: antesTienda, despues: quitarConProducto }]), /Quita los productos/);
+    await db.query("select tienda_quitar_exhibicion(1,$1)", [lugar]);
+    await db.query("select tienda_quitar_exhibicion(1,$1)", [ultima]);
+    await como(GERENTE);
+    await rechazaDistribucion(preparar(zonaTienda, 2, ambas, cambiosTienda), /administrador/);
+    await como(ADMIN);
+    const resultado = await uno(guardarDistribucion, preparar(zonaTienda, 2, ambas, cambiosTienda));
+    assert.equal(resultado.revision, 3);
+    assert.equal(await uno("select id from exhibicion_ranura where mueble_id=$1 and cara=1 and nivel=0 and ranura=1", [a]), lugar);
+    assert.equal(await uno("select cara2_nota from mueble where id=$1", [a]), "Hacia caja");
+    assert.equal(Number(await uno("select count(*) from exhibicion_ranura where mueble_id=$1 and cara=2", [a])), 3);
+    assert.equal(await kardex(), antes[2]);
+    assert.equal(await stock(), antes[1]);
+  } finally {
+    await db.exec("rollback");
+  }
+  console.log("Ajustes OK · niveles, segunda cara, orientación, ubicaciones intactas y reversión");
 }

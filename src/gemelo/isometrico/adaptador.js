@@ -31,6 +31,8 @@ export function armarPlano(muebles, datos, tienda) {
     const item = {
       type: models[tipo] ? tipo : "estante", x: 0, y: 0, w, d, h, turn: false, off: true,
       ...figura, id: m.letra, dbId: m.id, name: m.nombre || "Mueble " + m.letra, cells: celdas(m),
+      nombreBorrador: m.nombre ?? null, caras: m.caras ?? 1,
+      nota1: m.cara1_nota ?? null, nota2: m.cara2_nota ?? null,
     };
     // Solo en el primer plano. Nunca escribir de vuelta al plano porcentual.
     if (!datos.superficie && tienda && m.plano) {
@@ -54,7 +56,7 @@ export function armarPlano(muebles, datos, tienda) {
   return { s, items };
 }
 
-export function parametros(zona, revision, { s, items, bajas = [] }) {
+export function parametros(zona, revision, { s, items, bajas = [], ajustes = [] }) {
   const guardarFigura = ({ x, y, w, d, h, type, turn, off }) => ({
     x: off ? 0 : x, y: off ? 0 : y, w, d, h, type, turn, off,
   });
@@ -62,9 +64,10 @@ export function parametros(zona, revision, { s, items, bajas = [] }) {
   return {
     p_zona_id: zona, p_revision: revision, p_superficie: s,
     p_muebles: items.filter(m => m.dbId != null).map(m => ({ id: m.dbId, ...guardarFigura(m) })),
-    ...(altas.length || bajas.length ? { p_bajas: bajas, p_altas: altas.map(m => ({
+    ...(altas.length || bajas.length || ajustes.length ? { p_bajas: bajas, p_altas: altas.map(m => ({
       origen: m.origen ?? null, nombre: m.name,
       figura: guardarFigura(m), ranuras: m.cells.map(c => [c.face, c.level, c.slot]),
     })) } : {}),
+    ...(ajustes.length ? { p_ajustes: ajustes } : {}),
   };
 }

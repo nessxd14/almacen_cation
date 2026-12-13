@@ -1,7 +1,8 @@
 import {useRef,useState} from 'react'
 import {ArrowLeft,Undo2,Redo2,Check,Plus,Minus,Grid2x2,Box,RotateCw,PanelTop,Columns2,DoorOpen,Footprints,SquareDashed,Eye,EyeOff,Move,ChevronRight,Copy,Trash2} from 'lucide-react'
 import Plano, {MiniMueble} from './Plano'
-import {area,room,keyOf,dims,fits,models,vacant} from './modelo'
+import {area,room,keyOf,dims,fits,models,vacant,levels,cellsIn} from './modelo'
+import {coordenadas,diferenciasEstructura,tieneContenido} from './estructura'
 const tools=[
   ['floor','Piso',Grid2x2],['cut','Recortar',SquareDashed],['wall','Muro',PanelTop],
   ['post','Columna',Columns2],['entry','Entrada',DoorOpen],['aisle','Pasillo',Footprints]
@@ -27,7 +28,7 @@ const celdasVacias = (id, celdas) => celdas.map(({ face, level, slot }) => ({
 }));
 export default function Editor({plano,store,save,exit,onDirty,fullscreen,muebleInicial,onEstructura}){
   const [history,stack]=useState([plano])
-  const inicial=useRef(plano)
+  const [inicial]=useState(plano)
   const [index,at]=useState(0)
   const [id,pick]=useState(muebleInicial ?? null),[page,tab]=useState(muebleInicial ? 'muebles' : 'surface')
   const [top,view]=useState(false),[hide,toggle]=useState(false)
@@ -36,17 +37,20 @@ export default function Editor({plano,store,save,exit,onDirty,fullscreen,muebleI
   const gesture=useRef(null)
   const consecutivo = useRef(0);
   const [catalogo, verCatalogo] = useState(false);
+  const [caraActiva, elegirCara] = useState(1);
   const current=history[index]
   const {s,items}=ghost||current
   const m=items.find(a=>a.id===id)
-  const retirados = inicial.current.items.filter(inicial => !current.items.some(i => i.dbId === inicial.dbId));
+  const cara = Math.min(caraActiva, m?.caras ?? 1);
+  const nivelesCara = m && levels(m, cara);
+  const retirados = inicial.items.filter(item => !current.items.some(i => i.dbId === item.dbId));
   const paint=page==='surface'
   const loose=items.filter(a=>a.off)
   function commit(next){
     const h=[...history.slice(0,index+1),next].slice(-65)
     onDirty(true);stack(h);at(h.length-1);warn('');preview(null)
   }
-  function rewind(n){onDirty(history[n]!==inicial.current);at(n);warn('');preview(null)}
+  function rewind(n){onDirty(history[n]!==inicial);at(n);warn('');preview(null)}
   function change(fn) {
     const next={s:structuredClone(current.s),items:current.items.map(item=>({...item}))}
     fn(next)
@@ -54,7 +58,7 @@ export default function Editor({plano,store,save,exit,onDirty,fullscreen,muebleI
     commit(next)
   }
   function choose(a){
-    pick(a?.id||null);tab('muebles');warn('');verCatalogo(false)}
+    pick(a?.id||null);tab('muebles');warn('');verCatalogo(false);elegirCara(1)}
   function agregarBorrador(tipo, original) {
     const id = "N" + (++consecutivo.current);
     const [nombre, w, d, h] = models[tipo];
@@ -74,6 +78,38 @@ export default function Editor({plano,store,save,exit,onDirty,fullscreen,muebleI
     const estructura = { ...m.estructura, ...cambios };
     const { caras, niveles, ranuras } = estructura;
     patch({ estructura, cells: celdasVacias(m.id, posiciones(caras, niveles, ranuras)) });
+  }
+  function editarCaras(caras) {
+    if (m.cells.some(tieneContenido)) {
+      warn("Vacía y desbloquea todas las ranuras antes de cambiar las caras.");
+      return;
+    }
+    const cells = caras === 1 ? m.cells.filter(c => c.face === 1)
+      : [...m.cells, ...celdasVacias(m.id, m.cells.map(c => ({ ...c, face: 2 })))];
+    patch({ caras, cells, nota2: caras === 1 ? null : m.nota2 });
+  }
+  function ajustarNivel(cantidad) {
+    const [superior] = nivelesCara;
+    const fila = cellsIn(m, cara, superior);
+    if (cantidad < nivelesCara.length) {
+      if (fila.some(tieneContenido)) { warn("Vacía y desbloquea el nivel superior antes de quitarlo."); return; }
+      patch({ cells: m.cells.filter(c => !fila.includes(c)) });
+    } else if (superior == null || superior < 9) {
+      const nuevaFila = Array.from({ length: Math.max(1, fila.length) },
+        (_, i) => ({ face: cara, level: (superior ?? -1) + 1, slot: i + 1 }));
+      patch({ cells: [...m.cells, ...celdasVacias(m.id, nuevaFila)] });
+    }
+  }
+  function ajustarRanura(nivel, cantidad) {
+    const fila = cellsIn(m, cara, nivel);
+    const ultima = fila.reduce((mayor, c) => c.slot > (mayor?.slot ?? 0) ? c : mayor, null);
+    if (!ultima) return;
+    if (cantidad < fila.length) {
+      if (tieneContenido(ultima)) { warn("Vacía y desbloquea la última ranura antes de quitarla."); return; }
+      patch({ cells: m.cells.filter(c => c !== ultima) });
+    } else if (ultima.slot < 8) {
+      patch({ cells: [...m.cells, ...celdasVacias(m.id, [{ face: cara, level: nivel, slot: ultima.slot + 1 }])] });
+    }
   }
   function patch(changes){
     const a={...m,...changes}
@@ -139,10 +175,19 @@ export default function Editor({plano,store,save,exit,onDirty,fullscreen,muebleI
   }
   function done(){
     if(!area(s)){warn('Hace falta una superficie.');return}
+    const originales = new Map(inicial.items.map(i => [i.dbId, i]));
+    for (const copia of current.items.filter(i => i.origen)) {
+      const original = current.items.find(i => i.dbId === copia.origen) ?? originales.get(copia.origen);
+      if (original && JSON.stringify(coordenadas(copia)) !== JSON.stringify(coordenadas(original))) {
+        warn("Cambiaste los niveles o ranuras del original después de duplicarlo. Quita esa copia del borrador y vuelve a duplicar el mueble.");
+        return;
+      }
+    }
     if (retirados.length && !window.confirm(
       "Al guardar se eliminarán del gemelo estos muebles vacíos y sus ranuras: " + retirados.map(i => i.id).join(", ") + ".",
     )) return;
-    save({ ...current, bajas: retirados.map(i => i.dbId) })
+    save({ ...current, bajas: retirados.map(i => i.dbId),
+      ajustes: diferenciasEstructura(inicial.items, current.items) })
   }
   const tips=paint?'Arrastra sobre la cuadrícula para pintar un rectángulo. Usa Piso para restaurar.':m?.off?'Toca el piso para colocar el mueble.':'Arrastra un mueble para moverlo. En planta, estira su esquina azul.'
   return <div className="studio">
@@ -186,7 +231,7 @@ export default function Editor({plano,store,save,exit,onDirty,fullscreen,muebleI
           <div className="paint">{tools.map(([key,name,Icon])=><button key={key} aria-pressed={key===tool} onClick={()=>pen(key)}><Icon/>{name}</button>)}</div>
           <small>Los muebles afectados pasan a «Sin colocar» con sus productos y ranuras.</small>
           <button className="btn primary" onClick={()=>choose(null)}>Continuar con muebles<ChevronRight/></button>
-        </>:!m?<><h3>En esta zona</h3><small>Para cambiar las ranuras o los niveles, abre la estructura del mueble.</small>
+        </>:!m?<><h3>En esta zona</h3>
           <button className="btn primary" aria-expanded={catalogo} onClick={() => verCatalogo(!catalogo)}><Plus/>Nuevo mueble</button>
           {catalogo && <div className="presets" aria-label="Catálogo del plano">
             {Object.entries(models).map(([tipo,[nombre]]) => <button key={tipo} onClick={() => agregarBorrador(tipo)}>
@@ -198,14 +243,33 @@ export default function Editor({plano,store,save,exit,onDirty,fullscreen,muebleI
         </>:<>
           <div className="row between"><button className="link" onClick={()=>choose(null)}><ArrowLeft/>Muebles</button><b>Mueble {id}</b></div>
           {m.dbId != null ? <>
-            <strong>{m.name}</strong>
-            {onEstructura && <button className="btn" onClick={() => onEstructura(m.dbId)}>Editar niveles y ranuras</button>}
+            <label>Nombre<input value={m.nombreBorrador ?? ""} placeholder={m.name} maxLength={100}
+              onChange={e => patch({ nombreBorrador: e.target.value, name: e.target.value || "Mueble " + m.id })}/></label>
             {m.cells.length > 0 && <button className="btn" onClick={() => agregarBorrador(m.type, m)}><Copy/>Duplicar vacío</button>}
             <button className="btn" disabled={m.cells.some(c => c.p || c.bloqueada)}
               onClick={() => { commit({ s, items: items.filter(i => i.id !== m.id) }); choose(null); }}>
               <Trash2/>Eliminar mueble vacío
             </button>
             {m.cells.some(c => c.p || c.bloqueada) && <small>Para eliminarlo, primero vacía y desbloquea sus ranuras.</small>}
+            <h3>Estructura</h3>
+            {store && <>
+              <Step label="Caras" v={m.caras} max={2} on={editarCaras}/>
+              {m.caras === 2 && <div className="segments row">{[1, 2].map(n =>
+                <button className={n === cara ? "on" : ""} key={n} aria-pressed={n === cara}
+                  onClick={() => elegirCara(n)}>Cara {n}</button>)}</div>}
+              <label>Orientación de la cara {cara}<input maxLength={100} value={m["nota" + cara] ?? ""}
+                placeholder={cara === 1 ? "Hacia la entrada" : "Hacia la pared"}
+                onChange={e => patch({ ["nota" + cara]: e.target.value })}/></label>
+            </>}
+            <Step label="Niveles" v={nivelesCara.length} max={nivelesCara[0] === 9 ? nivelesCara.length : 10}
+              on={ajustarNivel}/>
+            {nivelesCara.map(nivel => {
+              const fila = cellsIn(m, cara, nivel);
+              const max = fila.some(c => c.slot === 8) ? fila.length : 8;
+              return <Step key={nivel} label={nivel ? "Nivel " + nivel : "Piso"}
+                v={fila.length} max={max} on={cantidad => ajustarRanura(nivel, cantidad)}/>;
+            })}
+            <small>Las ranuras que conservas mantienen sus productos y su código. Cambiar las caras de Tienda cambia los códigos.</small>
           </> : <>
             <label>Nombre<input value={m.name} maxLength={100} onChange={e => patch({ name: e.target.value })}/></label>
             <small>{m.origen ? "Copia sin productos ni bloqueos. Conserva las ranuras y caras del original." : "Mueble nuevo. Se crea al guardar el plano."}</small>

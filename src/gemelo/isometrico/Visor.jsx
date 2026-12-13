@@ -60,7 +60,9 @@ export default function Visor({ zona, nombre, muebles, tienda = false, puedeEdit
     const args = parametros(zona, estado.revision, plano);
     try {
       const conEstructura = Boolean(args.p_altas);
-      const { data, error } = await supabase.rpc(conEstructura ? "gemelo_iso_guardar_estructura" : "gemelo_iso_guardar", args);
+      const rpc = args.p_ajustes ? "gemelo_iso_guardar_distribucion"
+        : conEstructura ? "gemelo_iso_guardar_estructura" : "gemelo_iso_guardar";
+      const { data, error } = await supabase.rpc(rpc, args);
       if (error) throw error;
       cambiar(conEstructura ? data : { revision: data, muebles: args.p_muebles, superficie: args.p_superficie });
       marcar(false);
@@ -68,7 +70,7 @@ export default function Visor({ zona, nombre, muebles, tienda = false, puedeEdit
       if (conEstructura) recargarMuebles?.();
     } catch (e) {
       avisar(args.p_altas && e.code === "PGRST202"
-        ? "Falta habilitar el guardado de muebles desde el plano. Tus cambios siguen en el editor."
+        ? "Falta habilitar el guardado de estructura desde el plano. Tus cambios siguen en el editor."
         : e.message?.startsWith("GEMELO_ISO_CAMBIO")
         ? "Cambió el plano o la lista de muebles. No se guardaron tus cambios. Sal de la edición y recarga la página."
         : "No se pudo guardar. Revisa tu conexión y permisos. Tus cambios siguen en el editor.");

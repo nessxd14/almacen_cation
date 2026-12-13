@@ -151,6 +151,47 @@ it("crea un mueble del catálogo con sus ranuras y pide recargar el inventario d
   expect(recargarMuebles).toHaveBeenCalledOnce();
 });
 
+it("agrega niveles o ranuras sin incluir cajas en la edición estructural", async () => {
+  supabase.rpc.mockResolvedValueOnce({ data: vacio }).mockResolvedValueOnce({
+    data: { revision: 1, superficie: { w: 24, d: 20, tiles: {} }, muebles: [] },
+  });
+  await abrir(vi.fn());
+  await pulsar("Editar plano");
+  await pulsar("2 · Muebles (1)");
+  await pulsar("Seleccionar mueble AA");
+  expect(boton("Reducir Piso").disabled).toBe(true);
+  await pulsar("Aumentar Piso");
+  await pulsar("Aumentar Niveles");
+  await pulsar("Deshacer");
+  expect(boton("Aumentar Nivel 1")).toBeUndefined();
+  await pulsar("Rehacer");
+  expect(boton("Aumentar Nivel 1")).toBeTruthy();
+  await pulsar("Guardar plano");
+  const [rpc, args] = supabase.rpc.mock.lastCall;
+  expect(rpc).toBe("gemelo_iso_guardar_distribucion");
+  expect(args.p_ajustes).toEqual([{
+    id: 572,
+    antes: { caras: 1, nombre: "Oficina", nota1: null, nota2: null, ranuras: [[1, 0, 1]] },
+    despues: { caras: 1, nombre: "Oficina", nota1: null, nota2: null,
+      ranuras: [[1, 0, 1], [1, 0, 2], [1, 1, 1], [1, 1, 2]] },
+  }]);
+});
+
+it("detecta que una copia vacía quedó desactualizada si se cambia la estructura original en el mismo borrador", async () => {
+  supabase.rpc.mockResolvedValueOnce({ data: vacio });
+  await abrir(vi.fn());
+  await pulsar("Editar plano");
+  await pulsar("2 · Muebles (1)");
+  await pulsar("Seleccionar mueble AA");
+  await pulsar("Duplicar vacío");
+  await pulsar("Muebles");
+  await pulsar("Seleccionar mueble AA");
+  await pulsar("Aumentar Piso");
+  await pulsar("Guardar plano");
+  expect(document.querySelector('[role="alert"]').textContent).toContain("vuelve a duplicar");
+  expect(supabase.rpc).toHaveBeenCalledTimes(1);
+});
+
 it("Escape sale de la pantalla nativa sin cancelar el plano ni cambiar el menú", async () => {
   let activa = null;
   const definir = (obj, clave, valor) => {
