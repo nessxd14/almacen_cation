@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import GemeloDigitalApp from './GemeloDigitalApp';
 
-const db = vi.hoisted(() => ({ rpcs: [], rol: 'admin', huecoResma: true }));
+const db = vi.hoisted(() => ({ rpcs: [], rol: 'admin', huecoResma: true, conteosSugeridos: false }));
 
 const producto = (id, nombre, extra = {}) => ({
   id, nombre, sku: `SKU-${id}`, tipo: 'producto', unidad_base: 'unidad', imagen_miniatura_url: null,
@@ -47,7 +47,14 @@ function gemelo() {
 
 function responder(nombre) {
   switch (nombre) {
-    case 'tienda_conteo_lugares': return [{ asignacion_id: 1, producto_id: 1, nombre: 'RESMA CARTA', mueble: 'A', codigo: 'A-1-1', puede_contar: true, conteo_id: 9 }];
+    case 'tienda_conteo_lugares': return [
+      { asignacion_id: 1, producto_id: 1, nombre: 'RESMA CARTA', mueble: 'A', codigo: 'A-1-1', puede_contar: true, conteo_id: 9, antiguo: db.conteosSugeridos },
+      ...(db.conteosSugeridos ? [
+        { asignacion_id: 2, producto_id: 1, nombre: 'RESMA CARTA', mueble: 'C', codigo: 'C1-0-1', puede_contar: true },
+        { asignacion_id: 3, producto_id: 1, nombre: 'RESMA CARTA', mueble: 'D', codigo: 'D-0-1', puede_contar: false },
+      ] : []),
+    ];
+    case 'tienda_conteo_mueble_revisar': return { estado: 'CONFIRMAR', sistema: 34, contado: 32, revision: 25 };
     case 'tienda_gemelo': return gemelo();
     case 'crear_solicitud_traslado': return 42;
     case 'tienda_conteo_registrar': return { resultado: 'AJUSTE', sistema: 34, contado: 30, kardex_id: 9 };
@@ -90,7 +97,7 @@ const panel = () => document.querySelector('aside[aria-label="Detalle"]');
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-  db.rpcs = []; db.huecoResma = true;
+  db.rpcs = []; db.huecoResma = true; db.conteosSugeridos = false;
   window.localStorage.setItem('gemelo.sucursal', 'tienda');
   window.happyDOM.setViewport({ width: 1400, height: 900 });
   contenedor = document.createElement('div');
@@ -116,6 +123,25 @@ describe('Gemelo de la Tienda', () => {
     expect(boton('Anular conteo')).toBeTruthy();
     await pulsar('Volver a Tienda');
     expect(document.querySelector('[aria-label="Conteo por mueble"]')).toBeNull();
+  });
+
+  it('prioriza lugares sin contar, conserva el total de lugares y espera la decisión de ajuste', async () => {
+    db.conteosSugeridos = true;
+    await montar('reponedor');
+    await pulsar('Conteo');
+    await esperar(100);
+    await pulsar('Iniciar conteo (2)');
+    expect(document.body.textContent).toContain('Conteo 1 de 2 · RESMA CARTA · C1-0-1');
+    expect(document.body.textContent).toContain('0 de 3 lugares');
+    expect(boton('Siguiente lugar').disabled).toBe(true);
+    await escribir(document.querySelector('input[type="number"]'), '32');
+    await pulsar('Registrar conteo');
+    expect(llamadas('tienda_conteo_lugar_registrar')[0].args).toEqual({ p_asignacion: 2, p_cantidad: 32 });
+    expect(boton('Siguiente lugar').disabled).toBe(true);
+    await pulsar('No actualizar');
+    await pulsar('Siguiente lugar');
+    expect(document.body.textContent).toContain('Conteo 2 de 2 · RESMA CARTA · A-1-1');
+    expect(boton('Finalizar conteo').disabled).toBe(true);
   });
 
   it.each(['gerente', 'almacenero', 'reponedor'])('conserva permisos de conteo para %s', async rol => {

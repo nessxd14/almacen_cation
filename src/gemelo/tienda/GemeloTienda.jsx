@@ -346,6 +346,9 @@ export default function GemeloTienda({ tablet, selector, onCelular }) {
         <span className="ml-auto text-xs text-slate-500">{plural(muebles.length, "mueble", "muebles")}</span>
       </div>
 
+      {!mueble && permisos.operar && <Boton className="mb-4 w-full" onClick={() => setPanelConteo(true)}>
+        <ClipboardCheck size={16} />Para contar hoy
+      </Boton>}
     <PanelGeneral datos={datos} permisos={permisos} colocando={moviendo?.exhibir ? { id: moviendo.productoId } : null} ocupado={ocupado}
       onIr={irA} onColocar={empezarExhibir} />
     </>

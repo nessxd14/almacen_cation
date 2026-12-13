@@ -37,6 +37,10 @@ function responder(nombre, args) {
         almacenes: Object.values(zonas).map((z) => ({ id: z.id, codigo: z.codigo, estado, muebles: 1, ranuras: 2, ocupadas: 1, cajas: 1, pendientes: 0 })),
       };
     case 'gemelo_zona': return { ...zonas[args.p_zona_id], estado };
+    case 'gemelo_buscar_ranura': return [
+      { ubicacion_id: 100, zona_id: 1, zona: 'HUECO', mueble_id: 10, codigo: 'A-0-1' },
+      { ubicacion_id: 200, zona_id: 2, zona: 'GARAJE', mueble_id: 20, codigo: 'A-0-1' },
+    ];
     case 'gemelo_buscar':
       return [{ producto_id: 9, nombre: 'TIZA BLANCA', unidad_base: 'unidad', ubicacion_id: 200, cantidad_base: 5, zona_id: 2, zona: 'GARAJE', mueble_id: 20, codigo: 'A-0-1' }];
     case 'gemelo_producto': return {
@@ -152,6 +156,20 @@ describe('Gemelo digital', () => {
     expect(dialogo.textContent).toContain('En PLANTA BAJA › Estante B › 2: 8 unidades');
     await pulsar(boton('Colocar en HUECO · A-0-2', dialogo));
     expect(llamadas('gemelo_colocar')[0].args).toEqual({ p_producto_id: 9, p_ubicacion_destino: 101, p_cantidad_base: 8, p_origen: 70 });
+  });
+
+  it('distingue códigos iguales y abre la ranura del almacén elegido', async () => {
+    await montar();
+    const input = contenedor.querySelector('input[aria-label="Buscar producto"]');
+    await escribir(input, 'a-0-1');
+    await esperar(340);
+    expect(llamadas('gemelo_buscar_ranura')[0].args).toEqual({ p_codigo: 'a-0-1' });
+    expect(boton('Abrir ranura HUECO · A-0-1')).toBeTruthy();
+    await act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    expect(contenedor.querySelector('section[aria-label="Mueble A"]')).toBeNull();
+    await pulsar('Abrir ranura GARAJE · A-0-1');
+    expect(contenedor.querySelector('section[aria-label="Mueble A"]').textContent).toContain('GARAJE');
+    expect(contenedor.querySelector('aside[aria-label="Detalle"]').textContent).toContain('Ranura seleccionada');
   });
 
   it('conserva el almacén al ir del plano al mueble y volver', async () => {

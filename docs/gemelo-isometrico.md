@@ -13,11 +13,14 @@ El plano isométrico es la entrada principal de Gemelo digital en Almacén y Tie
 ## Diferencias pendientes frente a la maqueta
 
 - Crear y eliminar muebles, cambiar niveles, ranuras o caras y editar la orientación en Tienda pasan por los controles de estructura. El editor geométrico tiene un acceso directo. Tienda permite elegir el tipo desde el catálogo visual al crear un mueble. La duplicación de una estructura vacía y el guardado conjunto de estructura y geometría requieren un contrato específico.
-- La búsqueda directa de código de ranura en Almacén se limita a la zona seleccionada. La búsqueda de productos y la apertura por QR siguen resolviendo sus ubicaciones según sus contratos.
-- Para contar hoy permite iniciar la secuencia sugerida en Almacén. Tienda abre sus flujos actuales de conteo por mueble y conteo total. La lista sugerida de la maqueta para Tienda requiere una fuente de prioridades con permisos y actualización de saldos.
+- El resumen de Tienda abre «Para contar hoy» en Conteo. Las sugerencias y el avance se muestran allí, en el flujo de conteo por mueble.
 - Falta validar la cámara, la impresión de QR, las medidas físicas y el guardado desde la aplicación con una sesión autenticada en el entorno de destino.
 
 ## Contrato y compatibilidad
+
+La búsqueda por código de ranura de Almacén consulta todos los almacenes de la sucursal central. Los códigos repetidos se presentan con el nombre de cada zona y se pueden abrir incluso si están vacíos. La migración [20261213000100_gemelo_buscar_ranura.sql](../supabase/migrations/20261213000100_gemelo_buscar_ranura.sql) habilita esta búsqueda. Mientras esté pendiente de aplicar, se muestran solo resultados de la zona abierta y se indica la limitación. Incluye [ensayo local](../supabase/ensayos/20261213000100_gemelo_buscar_ranura_ENSAYO.sql) y [verificación de permisos](../supabase/tests/20261213000100_gemelo_buscar_ranura_VERIFICAR.sql).
+
+Tienda sugiere lugares según sus permisos de conteo, con prioridad para lugares sin conteo, con movimientos posteriores y con conteo antiguo. La secuencia muestra un lugar a la vez y conserva la cobertura completa por producto. El ajuste sigue sujeto a la confirmación del flujo de conteo por mueble.
 
 `gemelo_iso_leer(p_zona_id)` devuelve un objeto con revisión, superficie y figuras del plano. Usa los permisos de lectura existentes para la sucursal. Con la migración pendiente, el error de PostgREST PGRST202 habilita una vista previa sin guardado. Los demás errores de lectura bloquean el editor.
 

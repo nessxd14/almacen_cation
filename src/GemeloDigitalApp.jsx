@@ -147,9 +147,16 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector }) {
     if (!buscado) return undefined;
     let vigente = true;
     const t = setTimeout(() => {
-      rpc("gemelo_buscar", { p_texto: buscado })
-        .then((filas) => { if (vigente) setBusqueda({ texto: buscado, filas: filas || [] }); })
-        .catch((e) => { if (vigente) avisar(e.message, "error"); });
+      const buscarRanuras = /^[a-z]{1,2}-\d{1,2}-\d{1,2}$/i.test(buscado);
+      if (buscarRanuras) {
+        rpc("gemelo_buscar_ranura", { p_codigo: buscado })
+          .then(ranuras => { if (vigente) setBusqueda({ texto: buscado, filas: [], ranuras: ranuras ?? [] }); })
+          .catch(() => { if (vigente) setBusqueda({ texto: buscado, filas: [], soloZona: true }); });
+      } else {
+        rpc("gemelo_buscar", { p_texto: buscado })
+          .then(filas => { if (vigente) setBusqueda({ texto: buscado, filas: filas || [] }); })
+          .catch(e => { if (vigente) avisar(e.message, "error"); });
+      }
     }, 300);
     return () => { vigente = false; clearTimeout(t); };
   }, [texto, version, avisar]);
@@ -158,10 +165,16 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector }) {
   const mueble = zonaLista?.muebles.find((m) => m.id === vista) || null;
   const hallado = seleccion ? buscarRanura(zonaLista, seleccion.ubicacionId) : null;
   const caja = hallado?.ranura.cajas.find((c) => c.producto_id === seleccion.productoId) || null;
-  const resultados = busqueda.texto === texto.trim() && texto.trim() ? busqueda.filas : null;
   const codigoBuscado = texto.trim().toUpperCase();
-  const ranuraDirecta = /^[A-Z]{1,2}-\d+-\d+$/.test(codigoBuscado) && zonaLista?.muebles.flatMap(m =>
-    ranurasDe(m).filter(r => r.codigo === codigoBuscado).map(r => ({ ...r, muebleId: m.id })))[0];
+  const porCodigo = /^[A-Z]{1,2}-\d{1,2}-\d{1,2}$/.test(codigoBuscado);
+  const busquedaVigente = busqueda.texto === texto.trim() && Boolean(codigoBuscado);
+  const resultados = busquedaVigente && !porCodigo ? busqueda.filas : null;
+  const soloZona = porCodigo && busquedaVigente && busqueda.soloZona;
+  const ranurasLocales = soloZona && zonaLista ? zonaLista.muebles.flatMap(m =>
+    ranurasDe(m).filter(r => r.codigo === codigoBuscado).map(r => ({
+      ...r, zona_id: zonaLista.id, zona: zonaLista.codigo, mueble_id: m.id,
+    }))) : [];
+  const resultadosRanura = porCodigo && busquedaVigente ? busqueda.ranuras ?? ranurasLocales : null;
   const pedido = documento && pedidoLeido?.tipo === documento.tipo && pedidoLeido.id === documento.id ? pedidoLeido : null;
   const filtro = useMemo(
     () => ({
@@ -245,6 +258,11 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector }) {
     setDesplegado(false);
     if (r.zona_id == null) { setFicha({ productoId: r.producto_id, ubicacionId: r.ubicacion_id }); return; }
     irA({ zonaId: r.zona_id, muebleId: r.mueble_id, ubicacionId: r.ubicacion_id, productoId: r.producto_id });
+  }
+
+  function abrirResultadoRanura(r) {
+    setSesionConteo(null);
+    irA({ zonaId: r.zona_id, muebleId: r.mueble_id, ubicacionId: r.ubicacion_id, productoId: null });
   }
 
   const escanear = useCallback(async (codigo) => {
@@ -507,16 +525,22 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector }) {
               onFocus={() => setDesplegado(true)}
               onKeyDown={e => {
                 if (e.key === "Escape") setDesplegado(false);
-                if (e.key === "Enter" && ranuraDirecta) irA({ zonaId, muebleId: ranuraDirecta.muebleId, ubicacionId: ranuraDirecta.ubicacion_id, productoId: null });
+                if (e.key === "Enter" && resultadosRanura?.length === 1) abrirResultadoRanura(resultadosRanura[0]);
                 else if (e.key === "Enter" && resultados?.length) elegirResultado(resultados[0]);
               }}
               className="h-11 w-full rounded-xl border border-slate-300 pl-10 pr-3 text-sm" />
           </div>
           <Boton className="gd-escanear" tono="primario" aria-label="Escanear código" onClick={() => setEscaneando(true)}><ScanLine size={17} /><span>Escanear</span></Boton>
-          {desplegado && (resultados || ranuraDirecta) && (
+          {desplegado && (resultados || porCodigo) && (
             <ul className="gemelo-aparecer absolute left-0 right-0 top-12 z-30 flex max-h-80 flex-col gap-0.5 overflow-auto rounded-xl border border-slate-200 !bg-white p-1.5 shadow-xl">
-              {ranuraDirecta && <li><Boton onClick={() => irA({ zonaId, muebleId: ranuraDirecta.muebleId, ubicacionId: ranuraDirecta.ubicacion_id, productoId: null })}>Abrir ranura {completo(zonaLista.codigo, ranuraDirecta.codigo)}</Boton></li>}
-              {!ranuraDirecta && resultados?.length === 0 && <li className="p-2 text-[13px] text-slate-500">Ningún producto coincide con la búsqueda.</li>}
+              {porCodigo && !resultadosRanura && <li role="status" className="p-2 text-[13px] text-slate-500">Buscando ranuras…</li>}
+              {soloZona && <li role="status" className="p-2 text-[13px] text-slate-500">Búsqueda entre almacenes no disponible. Resultados de la zona actual.</li>}
+              {resultadosRanura?.length === 0 && <li className="p-2 text-[13px] text-slate-500">No se encontró ese código de ranura.</li>}
+              {resultadosRanura?.length > 1 && <li className="p-2 text-[13px] text-slate-500">Este código se repite. Elige el almacén.</li>}
+              {resultadosRanura?.map(r => <li key={r.ubicacion_id}>
+                <Boton onClick={() => abrirResultadoRanura(r)}>Abrir ranura {completo(r.zona, r.codigo)}</Boton>
+              </li>)}
+              {resultados?.length === 0 && <li className="p-2 text-[13px] text-slate-500">Ningún producto coincide con la búsqueda.</li>}
               {resultados?.map((r) => (
                 <li key={`${r.producto_id}:${r.ubicacion_id}`}>
                   <button type="button" onClick={() => elegirResultado(r)} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-2 text-left hover:bg-slate-100">

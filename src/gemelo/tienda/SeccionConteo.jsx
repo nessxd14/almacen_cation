@@ -13,7 +13,7 @@ export default function SeccionConteo({ selector, onVolver }) {
     </header>
     <div className="gemelo-panel p-4">
       <Suspense fallback={<p role="status">Cargando conteo...</p>}>
-        <ConteoMuebles buscable editable={["admin", "reponedor"].includes(usuario?.rol)} supervision={supervision} />
+        <ConteoMuebles buscable sugerencias editable={["admin", "reponedor"].includes(usuario?.rol)} supervision={supervision} />
       </Suspense>
     </div>
   </div>;

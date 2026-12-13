@@ -69,4 +69,30 @@ export async function probarIsometrico({ db, leer, uno, falla, como, ADMIN, GERE
     await db.exec("rollback");
   }
   console.log("Isométrico OK · ensayo revertido, permisos, geometría, revisiones y aislamiento");
+
+  const busqueda = "20261213000100_gemelo_buscar_ranura";
+  const sqlRanura = leer("../../supabase/migrations/" + busqueda + ".sql");
+  const ensayoRanura = leer("../../supabase/ensayos/" + busqueda + "_ENSAYO.sql");
+  assert.ok(ensayoRanura.replaceAll("\r", "").includes(sqlRanura.trim().replaceAll("\r", "")));
+  await assert.rejects(db.exec(ensayoRanura), /ENSAYO OK · código A-0-1 · 1 coincidencias/);
+  await db.exec("rollback");
+  assert.equal(await uno("select to_regprocedure('public.gemelo_buscar_ranura(text)')"), null);
+  await db.exec(sqlRanura);
+  const [{ anon, autenticado, servicio, prosecdef }] =
+    (await db.query(leer("../../supabase/tests/" + busqueda + "_VERIFICAR.sql"))).rows;
+  assert.deepEqual({ anon, autenticado, servicio, prosecdef }, { anon: false, autenticado: true, servicio: true, prosecdef: true });
+  const garaje = Number(await uno("select id from almacen_zona where codigo = 'GARAJE'"));
+  const buscar = codigo => uno("select gemelo_buscar_ranura($1)", [codigo]);
+  await db.query("select gemelo_mueble_crear($1,null,1,1)", [garaje]);
+  const coincidencias = await buscar(" a-0-1 ");
+  assert.deepEqual(coincidencias.map(r => r.zona), ["HUECO", "GARAJE"]);
+  assert.ok(coincidencias.every(r => Number.isInteger(r.ubicacion_id) && Object.keys(r).length === 5));
+  assert.deepEqual(await buscar("A-0-99999"), []);
+  assert.deepEqual(await buscar("A-0-3"), []);
+  await como(REPONEDOR);
+  await falla("select gemelo_buscar_ranura($1)", ["A-0-1"], /acceso|sucursal/);
+  await como(GERENTE);
+  assert.deepEqual(await buscar("A-0-1"), coincidencias);
+  await como(ADMIN);
+  console.log("Búsqueda OK · ranuras vacías, códigos repetidos, zona y permisos");
 }
