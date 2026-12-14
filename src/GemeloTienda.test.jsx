@@ -536,6 +536,35 @@ describe('Gemelo de la Tienda', () => {
     expect(boton('Abrir Góndola central').classList.contains('is-atenuado')).toBe(true);
     const resultado = [...document.querySelectorAll('header li button')].find((b) => b.textContent.includes('COLORES 12'));
     expect(resultado.textContent).toContain('A-0-1');
+    expect(resultado.textContent).toContain('Total en tienda: 12 paquetes');
+  });
+
+  it('busca por SKU y abre la segunda exhibición mostrando el saldo del producto una vez', async () => {
+    await montar('vendedor');
+    const input = document.querySelector('input[aria-label="¿Dónde está…?"]');
+    await act(async () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true })));
+    expect(document.activeElement).toBe(input);
+    await escribir(input, 'sku-1');
+    const lugares = document.querySelector('ul[aria-label="Exhibiciones de RESMA CARTA"]');
+    expect(lugares.parentElement.textContent.match(/Total en tienda: 34/g)).toHaveLength(1);
+    const [primera, segunda] = lugares.querySelectorAll('button');
+    expect(primera.textContent).toContain('A-0-2');
+    expect(segunda.textContent).toContain('C2-2-3');
+    await act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    expect(document.activeElement).toBe(primera);
+    await pulsar(segunda);
+    expect(lugares.isConnected).toBe(false);
+    expect(panel().textContent).toContain('C2-2-3');
+    expect(panel().textContent).toContain('RESMA CARTA');
+  });
+
+  it('abre por código una ranura que no tiene productos y cierra los resultados', async () => {
+    await montar('vendedor');
+    const input = document.querySelector('input[aria-label="¿Dónde está…?"]');
+    await escribir(input, 'c1-0-1');
+    await pulsar('Abrir ranura C1-0-1');
+    expect(boton('Abrir ranura C1-0-1')).toBeUndefined();
+    expect(panel().textContent).toContain('C1-0-1');
   });
 
   it('el catálogo visual crea el tipo de mueble seleccionado', async () => {

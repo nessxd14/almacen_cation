@@ -594,7 +594,7 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector, fullscreen }) {
         busqueda={<div className="relative flex flex-[2] basis-72 gap-2">
           <div className="relative flex-1">
             <Search size={17} aria-hidden="true" className="pointer-events-none absolute left-3 top-3 text-slate-500" />
-            <input type="search" value={texto} aria-label="Buscar producto" placeholder="Buscar producto o código"
+            <input type="search" value={texto} aria-label="Buscar producto" aria-keyshortcuts="/" placeholder="Buscar producto, SKU o ranura"
               onChange={(e) => { setTexto(e.target.value); setDesplegado(true); }}
               onFocus={() => setDesplegado(true)}
               onKeyDown={e => {
@@ -603,6 +603,7 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector, fullscreen }) {
                 else if (e.key === "Enter" && resultados?.length) elegirResultado(resultados[0]);
               }}
               className="h-11 w-full rounded-xl border border-slate-300 pl-10 pr-3 text-sm" />
+            <kbd className="gd-atajo" aria-hidden="true">/</kbd>
           </div>
           <Boton className="gd-escanear" tono="primario" aria-label="Escanear código" onClick={() => setEscaneando(true)}><ScanLine size={17} /><span>Escanear</span></Boton>
           {desplegado && (resultados || porCodigo) && (

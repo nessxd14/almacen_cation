@@ -20,6 +20,12 @@
 .gd-marca {display:flex;align-items:center;gap:9px;font-size:20px;font-weight:800;padding-right:16px;border-right:1px solid var(--line)}
 .gd-busqueda {margin-left:auto;flex:0 1 475px;min-width:min(240px,100%)}
 .gd-busqueda input {background:#f6f8fc;border-color:var(--line)}
+.gd-atajo {display:none}
+@media (min-width:701px) and (pointer:fine) {
+  .gd-busqueda input[aria-keyshortcuts] {padding-right:2.5rem}
+  .gd-atajo {position:absolute;inset:0 10px 0 auto;margin:auto 0;display:grid;place-items:center;width:22px;height:22px;
+    border:1px solid #dbe5f2;border-radius:5px;background:white;color:#506581;font-size:12px;pointer-events:none}
+}
 .gd-escanear {flex:none}
 .gd-avatar,.gd-acciones b {border-radius:50%;background:#e8efff;color:#1d4ed8;display:grid;place-items:center;width:36px;height:36px;font-size:12px}
 .gd-titulo {padding-block:4px;position:relative;z-index:4}

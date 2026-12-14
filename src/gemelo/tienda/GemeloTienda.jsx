@@ -18,7 +18,7 @@ import Cabecera from "../isometrico/Cabecera";
 import Ocupacion from "../isometrico/Ocupacion";
 import { supabase } from "../../supabaseClient";
 import { useUsuarioActual } from "../../lib/useAuth";
-import { cantidad, conSigno, enfocarRanura, leerCodigo, plural } from "../../lib/gemelo";
+import { cantidad, conSigno, conUnidad, enfocarRanura, leerCodigo, plural } from "../../lib/gemelo";
 import EnTienda from "../../EnTienda";
 import AsignacionesTienda from "./AsignacionesTienda";
 import ParaContarHoyTienda from "./ParaContarHoyTienda";
@@ -65,6 +65,8 @@ export default function GemeloTienda({ tablet, compactoInicial = false, selector
   const [planoPorcentual, setPlanoPorcentual] = useState(false);
   const [panelConteo, setPanelConteo] = useState(null);
   const enCurso = useRef(false);
+  const entradaBusqueda = useRef(null);
+  const primeraExhibicion = useRef(null);
 
   const pantalla = usePantallaCompleta(etiquetas !== null || escaneando);
   const avisar = useCallback((mensaje, tipo = "ok") => setAviso({ texto: mensaje, tipo }), []);
@@ -310,6 +312,30 @@ export default function GemeloTienda({ tablet, compactoInicial = false, selector
     avisar(`${producto.nombre} no se exhibe en ningún mueble · hay ${cantidad(producto.stock_tienda)} en tienda`);
   }
 
+  function abrirRanuraBuscada(ranura) {
+    setDesplegado(false);
+    irA(ranura);
+  }
+
+  function teclaBusqueda(evento) {
+    if (evento.key === "Escape" && desplegado) {
+      evento.preventDefault();
+      entradaBusqueda.current?.focus();
+      setDesplegado(false);
+    }
+    if (evento.key !== "Enter" || evento.target !== entradaBusqueda.current || evento.nativeEvent.isComposing) return;
+    if (!ranuraDirecta && !resultados?.length) return;
+    evento.preventDefault();
+    if (ranuraDirecta) abrirRanuraBuscada(ranuraDirecta);
+    else {
+      const { producto, lugares } = resultados[0];
+      if (lugares.length > 1) {
+        if (desplegado) primeraExhibicion.current?.focus();
+        else setDesplegado(true);
+      } else elegirResultado({ producto, lugar: lugares[0] });
+    }
+  }
+
   async function escanear(codigo) {
     setEscaneando(false);
     const textoLeido = String(codigo || "").trim();
@@ -417,31 +443,47 @@ export default function GemeloTienda({ tablet, compactoInicial = false, selector
     <div className={`gemelo gd ${tablet ? "is-tablet pb-20" : ""}`}>
       <Cabecera pantalla={pantalla} selector={selector} usuario={usuario} tienda
         nota="Mapa de exhibición · el stock de tienda es uno solo"
-        busqueda={<div className="relative flex flex-[2] basis-72 gap-2">
-          <Search size={17} aria-hidden="true" className="pointer-events-none absolute left-3 top-3 text-slate-500" />
-          <input type="search" value={texto} aria-label="¿Dónde está…?" placeholder="¿Dónde está…? (ej. colores, resma)"
-            onChange={(e) => { setTexto(e.target.value); setDesplegado(true); }}
-            onFocus={() => setDesplegado(true)}
-            onKeyDown={e => {
-              if (e.key === "Escape") setDesplegado(false);
-              if (e.key === "Enter" && ranuraDirecta) irA(ranuraDirecta);
-              else if (e.key === "Enter" && resultados?.length) elegirResultado(resultados[0]);
-            }}
-            className="h-11 min-w-0 flex-1 rounded-xl border border-slate-300 pl-10 pr-3 text-sm" />
+        busqueda={<div className="relative flex flex-[2] basis-72 gap-2" onKeyDown={teclaBusqueda}>
+          <div className="relative min-w-0 flex-1">
+            <Search size={17} aria-hidden="true" className="pointer-events-none absolute left-3 top-3 text-slate-500" />
+            <input ref={entradaBusqueda} type="search" value={texto} aria-label="¿Dónde está…?" aria-keyshortcuts="/"
+              placeholder="Buscar producto, SKU o ranura"
+              onChange={(e) => { setTexto(e.target.value); setDesplegado(true); }}
+              onFocus={() => setDesplegado(true)}
+              className="h-11 w-full rounded-xl border border-slate-300 pl-10 pr-3 text-sm" />
+            <kbd className="gd-atajo" aria-hidden="true">/</kbd>
+          </div>
           <Boton tono="primario" aria-label="Escanear código en tienda" className="gd-escanear" onClick={() => setEscaneando(true)}><ScanLine size={17}/>Escanear</Boton>
           {desplegado && (resultados || ranuraDirecta) && (
             <ul className="gemelo-aparecer absolute left-0 right-0 top-12 z-30 flex max-h-80 flex-col gap-0.5 overflow-auto rounded-xl border border-slate-200 !bg-white p-1.5 shadow-xl">
-              {ranuraDirecta && <li><Boton onClick={() => irA(ranuraDirecta)}>Abrir ranura {ranuraDirecta.codigo}</Boton></li>}
+              {ranuraDirecta && <li><Boton onClick={() => abrirRanuraBuscada(ranuraDirecta)}>Abrir ranura {ranuraDirecta.codigo}</Boton></li>}
               {!ranuraDirecta && resultados?.length === 0 && <li className="p-2 text-[13px] text-slate-500">Ningún producto de la tienda coincide.</li>}
-              {resultados?.map((r) => (
-                <li key={r.producto.id}>
-                  <button type="button" onClick={() => elegirResultado(r)} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-2 text-left hover:bg-slate-100">
-                    <span className={`gemelo-numero rounded-lg px-2 py-1 text-xs ${r.lugar ? "bg-slate-100" : "bg-amber-50 text-amber-800"}`}>{r.lugar ? r.lugar.ranura.codigo : "SIN LUGAR"}</span>
-                    <span className="flex-1 text-[13px]">{r.producto.nombre}</span>
-                    <span className="text-xs text-slate-500">{cantidad(r.producto.stock_tienda)} u</span>
-                  </button>
-                </li>
-              ))}
+              {resultados?.map(({ producto, lugares }, i) => {
+                const saldo = `Total en tienda: ${conUnidad(producto.stock_tienda, producto.unidad_base)}`;
+                const lugar = lugares[0];
+                return <li key={producto.id}>
+                  {lugares.length > 1 ? <div className="rounded-lg bg-slate-50 p-2">
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                      <b className="text-[13px]">{producto.nombre}</b>
+                      <span className="text-xs text-slate-600">{saldo}</span>
+                    </div>
+                    <ul className="mt-1 flex flex-wrap gap-1" aria-label={`Exhibiciones de ${producto.nombre}`}>
+                      {lugares.map((l, n) => <li key={l.ranura.id}>
+                        <button ref={i === 0 && n === 0 ? primeraExhibicion : undefined} type="button"
+                          onClick={() => elegirResultado({ producto, lugar: l })}
+                          className="gemelo-numero min-h-11 rounded-lg border border-slate-200 bg-white px-3 text-xs hover:bg-blue-50">
+                          <span className="sr-only">{producto.nombre} · ranura </span>{l.ranura.codigo}
+                        </button>
+                      </li>)}
+                    </ul>
+                  </div> : <button type="button" onClick={() => elegirResultado({ producto, lugar })}
+                    className="flex min-h-11 w-full items-center gap-3 rounded-lg px-2 text-left hover:bg-slate-100">
+                    <span className={`gemelo-numero rounded-lg px-2 py-1 text-xs ${lugar ? "bg-slate-100" : "bg-amber-50 text-amber-800"}`}>{lugar?.ranura.codigo ?? "SIN LUGAR"}</span>
+                    <span className="flex-1 text-[13px]">{producto.nombre}</span>
+                    <span className="text-xs text-slate-600">{saldo}</span>
+                  </button>}
+                </li>;
+              })}
             </ul>
           )}
         </div>}
