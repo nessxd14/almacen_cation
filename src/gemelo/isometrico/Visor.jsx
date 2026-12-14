@@ -1,4 +1,4 @@
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Box, Grid2x2, Layers, List, SlidersHorizontal, ChevronDown, ArrowLeft, Info } from "lucide-react";
 import CatalogDialog from "../../CatalogDialog";
 import { supabase } from "../../supabaseClient";
@@ -20,6 +20,11 @@ export default function Visor({ zona, nombre, muebles, tienda = false, puedeEdit
   const [sucio, marcar] = useState(false);
   const [ocupado, guardar] = useState(false);
   const [error, avisar] = useState("");
+  const [confirmacion, confirmar] = useState(null);
+  const tituloConfirmacion = useId();
+  const cancelarConfirmacion = useRef(null);
+  const focoConfirmacion = useRef(null);
+  const editor = useRef(null);
   const [verLista, setVerLista] = useState(false);
   const [planta, verPlanta] = useState(false);
   const [intento, reintentar] = useState(0);
@@ -32,6 +37,17 @@ export default function Visor({ zona, nombre, muebles, tienda = false, puedeEdit
   const puedeDibujar = puedeEditar && estado && !estado.pendiente;
   const edicionAbierta = puedeEditar && (edicionManual || iniciarEdicion);
   const muebleId = mueble?.id;
+
+  useLayoutEffect(() => {
+    if (confirmacion) {
+      cancelarConfirmacion.current?.focus();
+      return;
+    }
+    const origen = focoConfirmacion.current;
+    focoConfirmacion.current = null;
+    if (origen?.isConnected) origen.focus({ preventScroll: true });
+    else if (origen) editor.current?.querySelector('[aria-label="Salir de edición"]')?.focus();
+  }, [confirmacion]);
 
   useLayoutEffect(() => {
     const destino = focoPendiente.current;
@@ -65,9 +81,14 @@ export default function Visor({ zona, nombre, muebles, tienda = false, puedeEdit
     return () => { vigente = false; };
   }, [zona, intento]);
 
+  function solicitarConfirmacion(opciones) {
+    focoConfirmacion.current = document.activeElement;
+    confirmar(opciones);
+  }
+
   function salir(despues) {
-    if (ocupado || (sucio && !window.confirm("¿Descartar los cambios del plano?"))) return;
-    if (edicionAbierta) {
+    if (ocupado || !edicionAbierta) return;
+    function cerrar() {
       editar(false);
       elegirMuebleEdicion(null);
       alCerrarEdicion?.();
@@ -75,6 +96,10 @@ export default function Visor({ zona, nombre, muebles, tienda = false, puedeEdit
       avisar("");
       despues?.();
     }
+    if (sucio) solicitarConfirmacion({
+      titulo: "¿Descartar los cambios del plano?", accion: "Descartar", ejecutar: cerrar,
+    });
+    else cerrar();
   }
 
   function abrirEditor(letra = null) {
@@ -216,13 +241,33 @@ export default function Visor({ zona, nombre, muebles, tienda = false, puedeEdit
         {!mueble && plano && <small><Info size={13}/>{area(plano.s)/4} m² · {estado.revision ? "Plano esquemático" : "Distribución sugerida"}</small>}
       </footer>
     </section>
-    {edicionAbierta && puedeDibujar && <CatalogDialog label="Editar plano" className="gemelo-iso" onClose={() => salir()}>
+    {edicionAbierta && puedeDibujar && <CatalogDialog label="Editar plano" className="gemelo-iso"
+      onClose={() => confirmacion ? confirmar(null) : salir()}>
       {error && <div role="alert" className="aviso">{error}</div>}
       {ocupado && <div role="status" className="aviso">Guardando plano…</div>}
-      <div className="editor" inert={ocupado}>
+      <div ref={editor} className="editor" inert={ocupado || !!confirmacion}>
         <Editor plano={plano} muebleInicial={muebleEdicion ?? mueble?.letra} store={tienda} fullscreen={fullscreen} save={guardarPlano} exit={() => salir()} onDirty={marcar}
+          confirmarEliminar={(letra, ejecutar) => solicitarConfirmacion({
+            titulo: `¿Eliminar el mueble vacío ${letra}?`,
+            detalle: "El mueble y sus ranuras se eliminarán cuando guardes el plano.",
+            accion: "Marcar para eliminar", ejecutar,
+          })}
           onEstructura={editarEstructura && (id => salir(() => editarEstructura(id)))}/>
       </div>
+      {confirmacion && <div className="editor-velo">
+        <section className="panel editor-confirmacion" role="alertdialog" aria-modal="true" aria-labelledby={tituloConfirmacion}
+          aria-describedby={confirmacion.detalle ? tituloConfirmacion + "-detalle" : undefined}>
+          <h2 id={tituloConfirmacion}>{confirmacion.titulo}</h2>
+          {confirmacion.detalle && <p id={tituloConfirmacion + "-detalle"}>{confirmacion.detalle}</p>}
+          <div className="row">
+            <button ref={cancelarConfirmacion} type="button" className="btn" onClick={() => confirmar(null)}>Cancelar</button>
+            <button type="button" className="btn danger" onClick={() => {
+              confirmar(null);
+              confirmacion.ejecutar();
+            }}>{confirmacion.accion}</button>
+          </div>
+        </section>
+      </div>}
     </CatalogDialog>}
     {edicionAbierta && !puedeDibujar && <CatalogDialog label="Editar plano" onClose={() => salir()}>
       <div className="flex flex-col gap-3 p-5">

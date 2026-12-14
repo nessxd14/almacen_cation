@@ -98,6 +98,48 @@ it("protege el borrador en un conflicto sin reintentar con otra revisión", asyn
   expect(supabase.rpc).toHaveBeenCalledTimes(2);
 });
 
+it("mantiene los trazos si se cancela la salida y solo descarta tras confirmar", async () => {
+  supabase.rpc.mockResolvedValueOnce({ data: vacio });
+  await abrir(vi.fn());
+  await pulsar("Editar plano");
+  await pulsar("Aumentar Ancho");
+  boton("Salir de edición").focus();
+  await pulsar("Salir de edición");
+  const aviso = document.querySelector('[role="alertdialog"]');
+  expect(aviso.textContent).toContain("¿Descartar los cambios del plano?");
+  expect(document.activeElement).toBe(boton("Cancelar"));
+  await act(async () => document.querySelector("dialog[open]").dispatchEvent(new Event("cancel", { cancelable: true })));
+  expect(document.activeElement).toBe(boton("Salir de edición"));
+  expect(boton("Deshacer").disabled).toBe(false);
+  await pulsar("Salir de edición");
+  await pulsar("Descartar");
+  expect(document.querySelector("dialog[open]")).toBeNull();
+  expect(supabase.rpc).toHaveBeenCalledTimes(1);
+});
+
+it("permite cancelar la baja de un mueble vacío antes de marcarlo en el borrador", async () => {
+  const mueble = { ...rack, niveles: [{ nivel: 0, ranuras: [{ ubicacion_id: 789, ranura: 1, cajas: [] }] }] };
+  supabase.rpc.mockResolvedValueOnce({ data: vacio }).mockResolvedValueOnce({
+    data: { revision: 1, superficie: { w: 24, d: 20, tiles: {} }, muebles: [] },
+  });
+  await act(async () => root.render(<Visor zona={9} nombre="Prueba" muebles={[mueble]} puedeEditar abrirMueble={vi.fn()} />));
+  await pulsar("Editar plano");
+  await pulsar("2 · Muebles (1)");
+  await pulsar("Seleccionar mueble AA");
+  await pulsar("Eliminar mueble vacío");
+  expect(document.querySelector('[role="alertdialog"]').textContent).toContain("¿Eliminar el mueble vacío AA?");
+  await pulsar("Cancelar");
+  expect(boton("2 · Muebles (1)")).toBeTruthy();
+  await pulsar("Eliminar mueble vacío");
+  await pulsar("Marcar para eliminar");
+  expect(document.body.textContent).toContain("Pendientes de eliminar al guardar · AA");
+  expect(supabase.rpc).toHaveBeenCalledTimes(1);
+  await pulsar("Guardar plano");
+  expect(supabase.rpc).toHaveBeenLastCalledWith("gemelo_iso_guardar_estructura", expect.objectContaining({
+    p_bajas: [572], p_muebles: [],
+  }));
+});
+
 it("permite desplazar la vista con el teclado sin editar la superficie", async () => {
   supabase.rpc.mockResolvedValueOnce({ data: vacio });
   await abrir(vi.fn());

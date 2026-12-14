@@ -26,7 +26,7 @@ function posiciones(caras, niveles, ranuras) {
 const celdasVacias = (id, celdas) => celdas.map(({ face, level, slot }) => ({
   uid: [id, face, level, slot].join("-"), face, level, slot,
 }));
-export default function Editor({plano,store,save,exit,onDirty,fullscreen,muebleInicial,onEstructura}){
+export default function Editor({plano,store,save,exit,onDirty,fullscreen,muebleInicial,onEstructura,confirmarEliminar}){
   const [history,stack]=useState([plano])
   const [inicial]=useState(plano)
   const [index,at]=useState(0)
@@ -190,9 +190,6 @@ export default function Editor({plano,store,save,exit,onDirty,fullscreen,muebleI
         return;
       }
     }
-    if (retirados.length && !window.confirm(
-      "Al guardar se eliminarán del gemelo estos muebles vacíos y sus ranuras: " + retirados.map(i => i.id).join(", ") + ".",
-    )) return;
     save({ ...current, bajas: retirados.map(i => i.dbId),
       ajustes: diferenciasEstructura(inicial.items, current.items) })
   }
@@ -254,7 +251,10 @@ export default function Editor({plano,store,save,exit,onDirty,fullscreen,muebleI
               onChange={e => patch({ nombreBorrador: e.target.value, name: e.target.value || "Mueble " + m.id })}/></label>
             {m.cells.length > 0 && <button className="btn" onClick={() => agregarBorrador(m.type, m)}><Copy/>Duplicar vacío</button>}
             <button className="btn" disabled={m.cells.some(c => c.p || c.bloqueada)}
-              onClick={() => { commit({ s, items: items.filter(i => i.id !== m.id) }); choose(null); }}>
+              onClick={() => confirmarEliminar(m.id, () => {
+                commit({ s, items: items.filter(i => i.id !== m.id) });
+                choose(null);
+              })}>
               <Trash2/>Eliminar mueble vacío
             </button>
             {m.cells.some(c => c.p || c.bloqueada) && <small>Para eliminarlo, primero vacía y desbloquea sus ranuras.</small>}

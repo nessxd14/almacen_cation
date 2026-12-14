@@ -70,6 +70,11 @@
   .tray{display:flex;align-items:center;gap:6px;background:#fff4df;color:#9e4e13;font-size:12px;padding:8px;flex-wrap:wrap;border-radius:9px}
   .tray button{width:30px;background:white}
   .inner .warning{font-size:12px;background:#fff2ea;padding:10px;position:sticky;top:0;border-radius:8px;z-index:1}
+  .editor-velo {position:fixed;inset:0;z-index:5;display:grid;place-items:center;padding:16px;background:#13294c77}
+  .editor-confirmacion {width:min(100%,420px);padding:24px;gap:12px}
+  .editor-confirmacion .row {justify-content:flex-end;flex-wrap:wrap;margin-top:6px}
+  .editor-confirmacion .danger {background:#ad2631;border-color:#ad2631;color:white}
+  .editor-confirmacion .danger:hover {background:#8f1923;color:white}
   @media (max-width:950px) {
     .board {padding:8px;gap:8px;grid-template-columns:minmax(0,1fr) 280px}
     .inner {padding:12px}
