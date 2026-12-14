@@ -11,16 +11,17 @@ El plano isométrico es la entrada principal de Gemelo digital en Almacén y Tie
 - En el editor se pueden crear muebles desde el catálogo visual, duplicar las caras, niveles y ranuras de un mueble sin sus productos ni bloqueos y marcar para eliminar muebles vacíos. También permite configurar niveles, ranuras, caras y orientación de muebles existentes. Las modificaciones se guardan con el plano y admiten deshacer y rehacer mientras están en borrador.
 - El plano es una capa independiente. Las posiciones posteriores en el plano porcentual y el isométrico no se sincronizan. Las dos vistas consumen el mismo inventario. Los administradores acceden al plano porcentual mediante **Modo edición → Distribución histórica (%)**.
 
-## Diferencias pendientes frente a la maqueta
+## Validación pendiente en destino
 
-- El resumen de Tienda abre «Para contar hoy» en Conteo. Las sugerencias y el avance se muestran allí, en el flujo de conteo por mueble.
-- Falta validar la cámara, la impresión de QR, las medidas físicas y el guardado desde la aplicación con una sesión autenticada en el entorno de destino.
+- Falta verificar el guardado con una sesión autenticada tras aplicar las migraciones pendientes, y contrastar la geometría con las medidas físicas. Chromium permite probar con datos de ejemplo la generación de etiquetas en PDF y el escáner con una cámara virtual. La cámara y el papel físicos requieren la comprobación de campo.
 
 ## Contrato y compatibilidad
 
 La búsqueda por código de ranura de Almacén consulta todos los almacenes de la sucursal central. Los códigos repetidos se presentan con el nombre de cada zona y se pueden abrir incluso si están vacíos. La migración [20261213000100_gemelo_buscar_ranura.sql](../supabase/migrations/20261213000100_gemelo_buscar_ranura.sql) habilita esta búsqueda. Mientras esté pendiente de aplicar, se muestran solo resultados de la zona abierta y se indica la limitación. Incluye [ensayo local](../supabase/ensayos/20261213000100_gemelo_buscar_ranura_ENSAYO.sql) y [verificación de permisos](../supabase/tests/20261213000100_gemelo_buscar_ranura_VERIFICAR.sql).
 
-Tienda sugiere lugares según sus permisos de conteo, con prioridad para lugares sin conteo, con movimientos posteriores y con conteo antiguo. La secuencia muestra un lugar a la vez y conserva la cobertura completa por producto. El ajuste sigue sujeto a la confirmación del flujo de conteo por mueble.
+El resumen de Tienda presenta hasta tres sugerencias con su código, motivo y foto cuando existe. Puedes abrir una sugerencia o iniciar la secuencia completa. El flujo de Conteo relee los lugares al abrirse, conserva la cobertura completa por producto y solicita confirmación antes de ajustar el saldo. Prioriza los lugares sin conteo, con movimientos posteriores y con conteo antiguo.
+
+La [migración 20261213223000_gemelo_tienda_conteo_hoy.sql](../supabase/migrations/20261213223000_gemelo_tienda_conteo_hoy.sql) habilita el resumen en el plano y corrige una referencia ambigua que impedía enviar conteos cíclicos en turno. Comprueba los permisos y asignaciones existentes. Hasta aplicarla, **Ver todo** sigue abriendo el Conteo por mueble. Incluye [ensayo local](../supabase/ensayos/20261213223000_gemelo_tienda_conteo_hoy_ENSAYO.sql) y [verificación de permisos](../supabase/tests/20261213223000_gemelo_tienda_conteo_hoy_VERIFICAR.sql).
 
 `gemelo_iso_leer(p_zona_id)` devuelve un objeto con revisión, superficie y figuras del plano. Usa los permisos de lectura existentes para la sucursal. Con la migración pendiente, el error de PostgREST PGRST202 habilita una vista previa sin guardado. Los demás errores de lectura bloquean el editor.
 
@@ -45,3 +46,4 @@ Las tablas privadas `gemelo.iso_plano` y `gemelo.iso_posicion` solo contienen el
 - `npm run build`, `npm run lint` y `npm test`.
 - `node db/tests/gemelo-digital.integration.mjs` y `node db/tests/gemelo-mejoras.integration.mjs` cubren los flujos anteriores.
 - `node db/tests/gemelo-tienda.integration.mjs` ejecuta también las pruebas del plano en PGlite. Incluye permisos, sobrecargas, revisiones, colisiones, rechazo de escrituras ajenas al plano, borrado y comparación de muebles, stock y kardex antes y después.
+- `node db/tests/conteo-mueble.integration.mjs` comprueba el conteo por lugar, la revisión de saldos, las sugerencias con permiso por mueble y el envío del conteo cíclico cuando hay turno activo.

@@ -4,7 +4,7 @@ import { Boton } from "../ui";
 
 const ConteoMuebles = lazy(() => import("../../ConteoMuebles"));
 
-export default function SeccionConteo({ selector, onVolver }) {
+export default function SeccionConteo({ selector, onVolver, entrada }) {
   const usuario = useUsuarioActual();
   const supervision = ["admin", "gerente", "almacenero"].includes(usuario?.rol);
   return <div className="gemelo flex flex-col gap-4">
@@ -13,7 +13,8 @@ export default function SeccionConteo({ selector, onVolver }) {
     </header>
     <div className="gemelo-panel p-4">
       <Suspense fallback={<p role="status">Cargando conteo...</p>}>
-        <ConteoMuebles buscable sugerencias editable={["admin", "reponedor"].includes(usuario?.rol)} supervision={supervision} />
+        <ConteoMuebles buscable sugerencias editable={["admin", "reponedor"].includes(usuario?.rol)}
+          supervision={supervision} entrada={entrada} />
       </Suspense>
     </div>
   </div>;

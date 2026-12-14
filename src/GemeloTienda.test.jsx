@@ -47,6 +47,13 @@ function gemelo() {
 
 function responder(nombre) {
   switch (nombre) {
+    case 'tienda_conteo_hoy': return db.conteosSugeridos ? {
+      pendientes: 2,
+      lugares: [
+        { asignacion_id: 2, nombre: 'RESMA CARTA', codigo: 'C1-0-1', motivo: 'sin_conteo' },
+        { asignacion_id: 1, nombre: 'RESMA CARTA', codigo: 'A-1-1', motivo: 'antiguo' },
+      ],
+    } : { pendientes: 0, lugares: [] };
     case 'tienda_conteo_lugares': return [
       { asignacion_id: 1, producto_id: 1, nombre: 'RESMA CARTA', mueble: 'A', codigo: 'A-1-1', puede_contar: true, conteo_id: 9, antiguo: db.conteosSugeridos },
       ...(db.conteosSugeridos ? [
@@ -125,12 +132,28 @@ describe('Gemelo de la Tienda', () => {
     expect(document.querySelector('[aria-label="Conteo por mueble"]')).toBeNull();
   });
 
-  it('prioriza lugares sin contar, conserva el total de lugares y espera la decisión de ajuste', async () => {
+  it('abre la sugerencia elegida desde el plano, relee el lugar y actualiza el resumen al volver', async () => {
     db.conteosSugeridos = true;
     await montar('reponedor');
-    await pulsar('Conteo');
+    const resumen = document.querySelector('section[aria-label="Para contar hoy"]');
+    expect(resumen.textContent).toContain('C1-0-1 · Sin conteo');
+    expect(llamadas('tienda_conteo_lugares')).toHaveLength(0);
+    expect(llamadas('tienda_conteo_hoy')).toHaveLength(1);
+    const detalle = [...resumen.querySelectorAll('button')].find(b => b.textContent.includes('C1-0-1'));
+    await pulsar(detalle);
     await esperar(100);
+    expect(document.body.textContent).toContain('Conteo 1 de 1 · RESMA CARTA · C1-0-1');
+    expect(llamadas('tienda_conteo_lugares')).toHaveLength(1);
+    expect(llamadas('tienda_conteo_lugar_registrar')).toHaveLength(0);
+    await pulsar('Volver a Tienda');
+    expect(llamadas('tienda_conteo_hoy')).toHaveLength(2);
+  });
+
+  it('inicia la secuencia desde el plano, conserva el total y espera la decisión de ajuste', async () => {
+    db.conteosSugeridos = true;
+    await montar('reponedor');
     await pulsar('Iniciar conteo (2)');
+    await esperar(100);
     expect(document.body.textContent).toContain('Conteo 1 de 2 · RESMA CARTA · C1-0-1');
     expect(document.body.textContent).toContain('0 de 3 lugares');
     expect(boton('Siguiente lugar').disabled).toBe(true);

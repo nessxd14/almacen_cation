@@ -7,7 +7,7 @@ export default function ConteoMuebles(props) {
  return <PanelConteoMuebles key={props.productoId ?? 'todos'} {...props}/>;
 }
 
-function PanelConteoMuebles({ productoId=null, editable=false, supervision=false, mostrarSistema=true, buscable=false, revisarProductos=null, sugerencias=false }) {
+function PanelConteoMuebles({ productoId=null, editable=false, supervision=false, mostrarSistema=true, buscable=false, revisarProductos=null, sugerencias=false, entrada=null }) {
  const [lugares,setLugares]=useState([]),[capturas,setCapturas]=useState({}),[motivos,setMotivos]=useState({}),[aviso,setAviso]=useState(''),[error,setError]=useState(''),[ocupado,setOcupado]=useState(false),[cargando,setCargando]=useState(true);
  const [sesion,setSesion]=useState(null);
  const [registrado,setRegistrado]=useState(null);
@@ -27,7 +27,23 @@ function PanelConteoMuebles({ productoId=null, editable=false, supervision=false
  }
 
  const cargar=useCallback(async()=>{const {data,error}=await supabase.rpc('tienda_conteo_lugares',{p_producto:productoId});if(error)throw Error(error.message);setLugares(data||[]);},[productoId]);
- useEffect(()=>{let vivo=true;supabase.rpc('tienda_conteo_lugares',{p_producto:productoId}).then(({data,error})=>{if(error)throw Error(error.message);if(vivo)setLugares(data||[]);}).catch(e=>{if(vivo)setError(e.message);}).finally(()=>{if(vivo)setCargando(false);});return()=>{vivo=false;};},[productoId]);
+ useEffect(() => {
+  let vivo = true;
+  supabase.rpc('tienda_conteo_lugares', { p_producto: productoId }).then(({ data, error }) => {
+   if (error) throw Error(error.message);
+   if (!vivo) return;
+   const actuales = data ?? [];
+   setLugares(actuales);
+   if (editable && (entrada?.asignacionId != null || entrada?.sugeridos)) {
+    const pendientes = ordenarPendientes(actuales);
+    const lugaresIniciales = entrada.sugeridos ? pendientes : pendientes.filter(l => l.asignacion_id === entrada.asignacionId);
+    setRegistrado(null);
+    setSesion(lugaresIniciales.length ? { ids: lugaresIniciales.map(l => l.asignacion_id), indice: 0 } : null);
+    if (!lugaresIniciales.length) setAviso('La sugerencia ya no está pendiente o tu asignación cambió.');
+   }
+  }).catch(e => { if (vivo) setError(e.message); }).finally(() => { if (vivo) setCargando(false); });
+  return () => { vivo = false; };
+ }, [productoId, editable, entrada]);
  async function ejecutar(nombre,args){setOcupado(true);setError('');try{const {error}=await supabase.rpc(nombre,args);if(error)throw Error(error.message);setCapturas({});setAviso('Conteo guardado');await cargar();if(nombre==='tienda_conteo_lugar_registrar')setRegistrado(args.p_asignacion);if(nombre==='tienda_conteo_lugar_registrar'){const lugar=lugares.find(l=>l.asignacion_id===args.p_asignacion);if(lugar)await revisar(lugar.producto_id);}}catch(e){setError(e.message);}finally{setOcupado(false);}}
  const [revisiones,setRevisiones]=useState({});
  const quitarRevision=useCallback(id=>{setRevisiones(actual=>{const copia={...actual};delete copia[id];return copia;});},[]);

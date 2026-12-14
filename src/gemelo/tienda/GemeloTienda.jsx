@@ -20,6 +20,7 @@ import { useUsuarioActual } from "../../lib/useAuth";
 import { cantidad, conSigno, leerCodigo, plural } from "../../lib/gemelo";
 import EnTienda from "../../EnTienda";
 import AsignacionesTienda from "./AsignacionesTienda";
+import ParaContarHoyTienda from "./ParaContarHoyTienda";
 import {
   PREFIJO_QR_TIENDA, buscarEnTienda, buscarRanuraTienda, indiceProductos, lugarLibre, permisosTienda, qrTienda,
   ranurasMueble, rpcTienda,
@@ -55,7 +56,7 @@ export default function GemeloTienda({ tablet, selector, onCelular }) {
   const [panelAsignaciones, setPanelAsignaciones] = useState(false);
   const [escaneando, setEscaneando] = useState(false);
   const [planoPorcentual, setPlanoPorcentual] = useState(false);
-  const [panelConteo, setPanelConteo] = useState(false);
+  const [panelConteo, setPanelConteo] = useState(null);
   const enCurso = useRef(false);
 
   const pantalla = usePantallaCompleta(etiquetas !== null || escaneando);
@@ -301,7 +302,8 @@ export default function GemeloTienda({ tablet, selector, onCelular }) {
   }
 
   /* ── vista ──────────────────────────────────────────────────────────── */
-  if (panelConteo) return <SeccionConteo selector={selector} onVolver={() => setPanelConteo(false)} />;
+  if (panelConteo) return <SeccionConteo selector={selector} entrada={panelConteo}
+    onVolver={() => { setPanelConteo(null); recargar(); }} />;
 
   if (!datos) {
     return (
@@ -346,9 +348,8 @@ export default function GemeloTienda({ tablet, selector, onCelular }) {
         <span className="ml-auto text-xs text-slate-500">{plural(muebles.length, "mueble", "muebles")}</span>
       </div>
 
-      {!mueble && permisos.operar && <Boton className="mb-4 w-full" onClick={() => setPanelConteo(true)}>
-        <ClipboardCheck size={16} />Para contar hoy
-      </Boton>}
+      {!mueble && permisos.operar && <ParaContarHoyTienda version={version} ocupado={ocupado || Boolean(moviendo)}
+        onAbrir={setPanelConteo}/>}
     <PanelGeneral datos={datos} permisos={permisos} colocando={moviendo?.exhibir ? { id: moviendo.productoId } : null} ocupado={ocupado}
       onIr={irA} onColocar={empezarExhibir} />
     </>
@@ -394,7 +395,7 @@ export default function GemeloTienda({ tablet, selector, onCelular }) {
             if (tablet) setCajon(true);
             requestAnimationFrame(() => document.querySelector('section[aria-label="Sin ubicación en tienda"]')?.scrollIntoView({ block: "nearest" }));
           }}><PackageSearch size={16}/>Sin ubicación <b>{datos.sin_ubicacion.length}</b></Boton>
-          <Boton onClick={() => setPanelConteo(true)}><ClipboardCheck size={16}/>Conteo</Boton>
+          <Boton onClick={() => setPanelConteo({})}><ClipboardCheck size={16}/>Conteo</Boton>
         </>}
         opciones={<>
           <Boton aria-pressed={vistaRapida} onClick={() => { setVistaRapida(!vistaRapida); setVentana(null); }}>Ventana rápida</Boton>
