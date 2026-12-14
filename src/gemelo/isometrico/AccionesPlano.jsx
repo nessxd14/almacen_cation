@@ -16,7 +16,7 @@ export default function AccionesPlano({ children }) {
     }
     function salirConEscape(event) {
       if (event.key !== "Escape" || !propia.current || document.fullscreenElement !== raiz) return;
-      if (document.querySelector("dialog[open]:not(.gemelo-iso)")) return;
+      if (document.querySelector("dialog[open]:not(.gemelo-iso), [role='dialog']")) return;
       event.preventDefault();
       document.exitFullscreen().catch(() => avisar("Usa el control de pantalla completa del navegador."));
     }

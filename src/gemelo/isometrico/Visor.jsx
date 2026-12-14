@@ -3,7 +3,6 @@ import { Box, Grid2x2, Layers, List, SlidersHorizontal, ChevronDown, ArrowLeft, 
 import CatalogDialog from "../../CatalogDialog";
 import { supabase } from "../../supabaseClient";
 import { armarPlano, parametros } from "./adaptador";
-import AccionesPlano from "./AccionesPlano";
 import Menu from "./Menu";
 import { nombreTipoMueble, coincideTexto } from "../../lib/tienda";
 import { resalte, peorAntiguedad, plural } from "../../lib/gemelo";
@@ -12,7 +11,7 @@ import Editor from "./Editor";
 import Plano from "./Plano";
 import "./isometrico.css";
 
-export default function Visor({ zona, nombre, muebles, tienda = false, puedeEditar, abrirMueble, selector, capas, filtro = { texto: "" }, mueble, volver, children, estructura, agregar, editarEstructura, recargarMuebles, iniciarEdicion, alAbrirEdicion, alCerrarEdicion }) {
+export default function Visor({ zona, nombre, muebles, tienda = false, puedeEditar, abrirMueble, selector, capas, filtro = { texto: "" }, mueble, volver, children, estructura, agregar, editarEstructura, recargarMuebles, iniciarEdicion, alAbrirEdicion, alCerrarEdicion, fullscreen }) {
   const [estado, cambiar] = useState(null);
   const [edicionManual, editar] = useState(false);
   const [muebleEdicion, elegirMuebleEdicion] = useState(null);
@@ -134,7 +133,7 @@ export default function Visor({ zona, nombre, muebles, tienda = false, puedeEdit
     {agregar}
   </div>;
 
-  return <AccionesPlano>{fullscreen => <>
+  return <>
     <section className="gd-plano gemelo-plano" aria-label={tienda ? "Plano de tienda" : "Almacén " + nombre}>
       <div className="gd-herramientas">
         {mueble && <button type="button" className="gd-volver" onClick={volver}
@@ -206,5 +205,5 @@ export default function Visor({ zona, nombre, muebles, tienda = false, puedeEdit
         </div>
       </div>
     </CatalogDialog>}
-  </>}</AccionesPlano>;
+  </>;
 }

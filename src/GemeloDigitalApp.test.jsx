@@ -237,6 +237,35 @@ describe('Gemelo digital', () => {
     expect(contenedor.textContent).toContain('Almacén GARAJE');
   });
 
+  it('conserva la pantalla completa del navegador al cambiar de almacén y de modo', async () => {
+    let actual = null;
+    const cambiar = (el) => { actual = el; document.dispatchEvent(new Event('fullscreenchange')); };
+    const definir = (obj, clave, descriptor) => {
+      const anterior = Object.getOwnPropertyDescriptor(obj, clave);
+      Object.defineProperty(obj, clave, { configurable: true, ...descriptor });
+      return () => anterior ? Object.defineProperty(obj, clave, anterior) : delete obj[clave];
+    };
+    const restaurar = [
+      definir(document, 'fullscreenEnabled', { value: true }),
+      definir(document, 'fullscreenElement', { get: () => actual }),
+      definir(document.documentElement, 'requestFullscreen', { value: async () => cambiar(document.documentElement) }),
+      definir(document, 'exitFullscreen', { value: async () => cambiar(null) }),
+    ];
+    try {
+      await montar();
+      await pulsar('Pantalla completa del navegador');
+      await pulsar([...contenedor.querySelectorAll('nav[aria-label="Almacenes"] button')].find(b => b.textContent.includes('GARAJE')));
+      expect(actual).toBe(document.documentElement);
+      await pulsar('Abrir mueble A');
+      await pulsar('Modo celular');
+      expect(boton('Salir de pantalla completa del navegador').getAttribute('aria-pressed')).toBe('true');
+      await act(async () => root.render(null));
+      expect(actual).toBeNull();
+    } finally {
+      restaurar.forEach(fn => fn());
+    }
+  });
+
   it('un resultado de otro almacén cambia de almacén y selecciona la caja', async () => {
     await montar();
     await escribir(contenedor.querySelector('input[aria-label="Buscar producto"]'), 'tiza');

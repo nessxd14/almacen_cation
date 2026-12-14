@@ -19,6 +19,7 @@ import { Aviso, Boton, Confirmar, Rotulo } from "./gemelo/ui";
 import { usePantallaCompleta } from "./gemelo/usePantallaCompleta";
 import { animarOperacion, origenMovimiento } from "./gemelo/isometrico/movimiento";
 import Visor from "./gemelo/isometrico/Visor";
+import AccionesPlano from "./gemelo/isometrico/AccionesPlano";
 import Cabecera from "./gemelo/isometrico/Cabecera";
 import GemeloTienda from "./gemelo/tienda/GemeloTienda";
 import SelectorSucursal, { TiendaEnCelular } from "./gemelo/tienda/SelectorSucursal";
@@ -52,17 +53,20 @@ export default function GemeloDigitalApp() {
   const [sucursal, setSucursal] = useState(leerSucursalGemelo);
   const elegir = (valor) => { guardarSucursalGemelo(valor); setSucursal(valor); };
   const selector = <SelectorSucursal valor={sucursal} onCambiar={elegir} />;
-  if (sucursal === "tienda") {
-    return movilTienda ? <TiendaEnCelular selector={<>{selector}<Boton onClick={() => setMovilTienda(false)}>Ver plano</Boton></>} />
-      : <GemeloTienda tablet={modo !== "escritorio"} compactoInicial={modo === "celular"} selector={selector} onCelular={() => setMovilTienda(true)} />;
-  }
-  if (celular) return <GemeloCelular onSalir={() => setCelular(false)} entrada={modo === "celular" && selector}/>;
-  return <Gemelo tablet={modo !== "escritorio"} compactoInicial={modo === "celular"}
-    onCelular={() => setCelular(true)} selector={selector} />;
+  return <AccionesPlano>{fullscreen => {
+    if (sucursal === "tienda") {
+      return movilTienda ? <TiendaEnCelular selector={<>{selector}<Boton onClick={() => setMovilTienda(false)}>Ver plano</Boton>{fullscreen}</>} />
+        : <GemeloTienda tablet={modo !== "escritorio"} compactoInicial={modo === "celular"} selector={selector}
+            onCelular={() => setMovilTienda(true)} fullscreen={fullscreen} />;
+    }
+    if (celular) return <GemeloCelular onSalir={() => setCelular(false)} entrada={modo === "celular" && selector} fullscreen={fullscreen} />;
+    return <Gemelo tablet={modo !== "escritorio"} compactoInicial={modo === "celular"}
+      onCelular={() => setCelular(true)} selector={selector} fullscreen={fullscreen} />;
+  }}</AccionesPlano>;
 }
 
 // Sin intervalos: se lee al abrir, al elegir almacén, después de cada acción y al volver a la ventana.
-function Gemelo({ tablet, compactoInicial, onCelular, selector }) {
+function Gemelo({ tablet, compactoInicial, onCelular, selector, fullscreen }) {
   const usuario = useUsuarioActual();
   const esAdmin = usuario?.rol === "admin";
   const esGerente = usuario?.rol === "gerente";
@@ -657,6 +661,7 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector }) {
             </div>
           )}
           <Visor key={zonaId} zona={zonaLista?.id} nombre={zonaLista?.codigo} muebles={zonaLista?.muebles || []} recargarMuebles={recargar}
+            fullscreen={fullscreen}
             puedeEditar={esAdmin && zonaLista?.estado === "activo"} abrirMueble={abrirMueble}
             iniciarEdicion={zonaLista != null && zonaLista.id === zonaEnEdicion}
             alAbrirEdicion={prepararEdicionPlano} alCerrarEdicion={() => setZonaEnEdicion(null)}

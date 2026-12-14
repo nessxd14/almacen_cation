@@ -1,6 +1,6 @@
 # Gemelo digital · plano isométrico
 
-El plano isométrico es la entrada principal de Gemelo digital en Almacén y Tienda, también en celular. La barra del plano permite alternar entre isométrico, planta y lista de muebles. El menú superior reúne las acciones de estructura, navegación y acceso al modo de escaneo o conteo móvil. El botón de pantalla completa expande el documento cuando el navegador lo permite. Mostrar u ocultar el menú conserva su preferencia anterior. La pantalla completa del navegador solo se activa por interacción del usuario.
+El plano isométrico es la entrada principal de Gemelo digital en Almacén y Tienda, también en celular. La barra del plano permite alternar entre isométrico, planta y lista de muebles. El menú superior reúne las acciones de estructura, navegación y acceso al modo de escaneo o conteo móvil. El botón de pantalla completa expande el documento cuando el navegador lo permite y sigue activo al cambiar de almacén, sucursal o flujo dentro del Gemelo. Mostrar u ocultar el menú conserva su preferencia anterior. La pantalla completa del navegador solo se activa por interacción del usuario.
 
 ## Vistas y flujos
 

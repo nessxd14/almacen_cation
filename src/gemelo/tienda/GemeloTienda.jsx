@@ -29,7 +29,7 @@ import {
 const CODIGO_RANURA = /^[A-Z]{1,2}[12]?-\d+-\d+$/;
 
 // Sin intervalos: se lee al abrir, después de cada acción y al volver a la ventana.
-export default function GemeloTienda({ tablet, compactoInicial = false, selector, onCelular }) {
+export default function GemeloTienda({ tablet, compactoInicial = false, selector, onCelular, fullscreen }) {
   const usuario = useUsuarioActual();
   const permisos = permisosTienda(usuario?.rol);
   const puedeRevisarReportes = ["admin", "gerente", "almacenero"].includes(usuario?.rol);
@@ -319,7 +319,7 @@ export default function GemeloTienda({ tablet, compactoInicial = false, selector
   }
 
   /* ── vista ──────────────────────────────────────────────────────────── */
-  if (panelConteo) return <SeccionConteo selector={selector} entrada={panelConteo}
+  if (panelConteo) return <SeccionConteo selector={selector} entrada={panelConteo} fullscreen={fullscreen}
     onVolver={() => { setPanelConteo(null); recargar(); }} />;
 
   if (!datos) {
@@ -483,6 +483,7 @@ export default function GemeloTienda({ tablet, compactoInicial = false, selector
             </div>
           )}
           <Visor key={datos.zona_id} tienda zona={datos.zona_id} nombre="Tienda" muebles={muebles} recargarMuebles={recargar}
+            fullscreen={fullscreen}
             puedeEditar={permisos.estructura} abrirMueble={abrirMueble}
             iniciarEdicion={zonaEnEdicion === datos.zona_id}
             alAbrirEdicion={prepararEdicionPlano} alCerrarEdicion={() => setZonaEnEdicion(null)}
