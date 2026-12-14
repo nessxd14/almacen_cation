@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Loader, PackagePlus, Move, PackageSearch, PanelRightOpen, ScanLine, Search, Smartphone, X } from "lucide-react";
 import EscanerCodigo from "./EscanerCodigo";
 import BarraAlmacenes from "./gemelo/BarraAlmacenes";
@@ -7,6 +7,8 @@ import MuebleVista from "./gemelo/MuebleVista";
 import FichaProducto from "./gemelo/FichaProducto";
 import DialogoColocar from "./gemelo/DialogoColocar";
 import CatalogDialog from "./CatalogDialog";
+import ActividadSesion from "./gemelo/ActividadSesion";
+import { ActividadContext } from "./gemelo/actividadContext";
 import CantidadTraslado from "./gemelo/CantidadTraslado";
 import { prepararTraslado } from "./gemelo/trasladoRanura";
 import EtiquetasRanura from "./gemelo/EtiquetasRanura";
@@ -53,7 +55,7 @@ export default function GemeloDigitalApp() {
   const [sucursal, setSucursal] = useState(leerSucursalGemelo);
   const elegir = (valor) => { guardarSucursalGemelo(valor); setSucursal(valor); };
   const selector = <SelectorSucursal valor={sucursal} onCambiar={elegir} />;
-  return <AccionesPlano>{fullscreen => {
+  return <ActividadSesion sucursal={sucursal}><AccionesPlano>{fullscreen => {
     if (sucursal === "tienda") {
       return movilTienda ? <TiendaEnCelular selector={<>{selector}<Boton onClick={() => setMovilTienda(false)}>Ver plano</Boton>{fullscreen}</>} />
         : <GemeloTienda tablet={modo !== "escritorio"} compactoInicial={modo === "celular"} selector={selector}
@@ -62,11 +64,12 @@ export default function GemeloDigitalApp() {
     if (celular) return <GemeloCelular onSalir={() => setCelular(false)} entrada={modo === "celular" && selector} fullscreen={fullscreen} />;
     return <Gemelo tablet={modo !== "escritorio"} compactoInicial={modo === "celular"}
       onCelular={() => setCelular(true)} selector={selector} fullscreen={fullscreen} />;
-  }}</AccionesPlano>;
+  }}</AccionesPlano></ActividadSesion>;
 }
 
 // Sin intervalos: se lee al abrir, al elegir almacén, después de cada acción y al volver a la ventana.
 function Gemelo({ tablet, compactoInicial, onCelular, selector, fullscreen }) {
+  const actividad = useContext(ActividadContext);
   const usuario = useUsuarioActual();
   const esAdmin = usuario?.rol === "admin";
   const esGerente = usuario?.rol === "gerente";
@@ -316,7 +319,10 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector, fullscreen }) {
     setOcupado(true);
     try {
       const data = await rpc(nombre, args);
-      if (mensaje) avisar(mensaje);
+      if (mensaje) {
+        avisar(mensaje);
+        actividad?.registrar(mensaje);
+      }
       return { ok: true, data };
     } catch (e) {
       avisar(e.message, "error");
@@ -556,7 +562,8 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector, fullscreen }) {
             seleccionar({ ubicacionId: seleccion.ubicacionId, productoId: null, enfocarProducto: caja.producto_id });
           }} onCerrar={cerrarSeleccion} onIr={irA}
           onFicha={() => setFicha({ productoId: caja.producto_id, ubicacionId: hallado.ranura.ubicacion_id })}
-          onTamano={(tamano) => ejecutar("producto_tamano_caja", { p_producto_id: caja.producto_id, p_tamano: tamano })}
+          onTamano={(tamano) => ejecutar("producto_tamano_caja", { p_producto_id: caja.producto_id, p_tamano: tamano },
+            `Tamaño de caja actualizado · ${caja.nombre}`)}
           onPrincipal={() => ejecutar("gemelo_marcar_principal",
             { p_producto_id: caja.producto_id, p_ubicacion_id: hallado.ranura.ubicacion_id }, "Ubicación principal actualizada")}
           onContar={contar} onQuitar={quitar} onMover={empezarMover} onEtiqueta={imprimirRanura} />
@@ -709,7 +716,7 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector, fullscreen }) {
             <MuebleVista key={mueble.id} zona={zonaLista} mueble={mueble} origenZoom={origenZoom} editando={editando && esAdmin}
               ocupado={ocupado} compacto={compacto} seleccion={seleccion} moviendo={enMovimiento} filtro={filtro}
               onRanura={tocarRanura} onCaja={tocarCaja}
-              onEstructura={(nombre, args) => ejecutar(nombre, args)} onEliminar={eliminarMueble}
+              onEstructura={(nombre, args) => ejecutar(nombre, args, `Estructura actualizada · Mueble ${mueble.letra}`)} onEliminar={eliminarMueble}
               onEtiquetas={(m) => setEtiquetas({ muebleId: m.id, ubicacionId: null })} />
             ) : null}
           </Visor>

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { AlertTriangle, LockKeyhole } from "lucide-react";
+import { BotonActividad } from "../ActividadSesion";
 
 export default function Ocupacion({ muebles, tienda, titulo, onAbrirRanura }) {
   const [lista, mostrar] = useState(null);
@@ -34,7 +35,10 @@ export default function Ocupacion({ muebles, tienda, titulo, onAbrirRanura }) {
     { id: "bloqueos", nombre: "Ranuras bloqueadas", filas: bloqueadas, Icono: LockKeyhole },
   ];
   return <section className="gd-resumen">
-    <h2>{titulo || (tienda ? "Resumen de tienda" : "Resumen de zona")}</h2>
+    <div className="flex items-center justify-between gap-2">
+      <h2>{titulo || (tienda ? "Resumen de tienda" : "Resumen de zona")}</h2>
+      <BotonActividad compacto />
+    </div>
     <div className="gd-medidas">
       <div className="gd-anillo" style={{ "--ocupado": porcentaje + "%" }}>
         <b>{porcentaje}%</b><small>Ocupación</small>

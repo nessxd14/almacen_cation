@@ -1,6 +1,6 @@
 import EscanerCodigo from "../../EscanerCodigo";
 import SeccionConteo from "./SeccionConteo";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ClipboardCheck, Loader, PackageSearch, Move, PanelRightOpen, ScanLine, Search, X } from "lucide-react";
 import CatalogDialog from "../../CatalogDialog";
 import PlanoTienda from "./PlanoTienda";
@@ -10,6 +10,7 @@ import { DialogoConteo, DialogoExhibir, DialogoMueble, DialogoReponer } from "./
 import { VentanaProductoTienda, VentanaRanuraTienda } from "./VentanasTienda";
 import EtiquetasRanura from "../EtiquetasRanura";
 import { Aviso, Boton, Confirmar, Rotulo } from "../ui";
+import { ActividadContext } from "../actividadContext";
 import { usePantallaCompleta } from "../usePantallaCompleta";
 import { animarOperacion, origenMovimiento } from "../isometrico/movimiento";
 import Visor from "../isometrico/Visor";
@@ -30,6 +31,7 @@ const CODIGO_RANURA = /^[A-Z]{1,2}[12]?-\d+-\d+$/;
 
 // Sin intervalos: se lee al abrir, después de cada acción y al volver a la ventana.
 export default function GemeloTienda({ tablet, compactoInicial = false, selector, onCelular, fullscreen }) {
+  const actividad = useContext(ActividadContext);
   const usuario = useUsuarioActual();
   const permisos = permisosTienda(usuario?.rol);
   const puedeRevisarReportes = ["admin", "gerente", "almacenero"].includes(usuario?.rol);
@@ -107,7 +109,11 @@ export default function GemeloTienda({ tablet, compactoInicial = false, selector
     setOcupado(true);
     try {
       const r = await rpcTienda(nombre, args);
-      if (mensaje) avisar(typeof mensaje === "function" ? mensaje(r) : mensaje);
+      if (mensaje) {
+        const texto = typeof mensaje === "function" ? mensaje(r) : mensaje;
+        avisar(texto);
+        actividad?.registrar(texto);
+      }
       despues?.(r);
       return true;
     } catch (e) {
@@ -248,7 +254,9 @@ export default function GemeloTienda({ tablet, compactoInicial = false, selector
     }, null, async (id) => {
       setDialogo(null);
       const numero = await numeroTraslado(id);
-      avisar(`Solicitud de traslado ${numero} enviada al almacén`);
+      const mensaje = `Solicitud de traslado ${numero} enviada al almacén`;
+      avisar(mensaje);
+      actividad?.registrar(mensaje);
     });
   }
 
@@ -461,7 +469,7 @@ export default function GemeloTienda({ tablet, compactoInicial = false, selector
         <div className="p-4"><Boton onClick={() => setPlanoPorcentual(false)}>Cerrar distribución histórica</Boton></div>
         <PlanoTienda muebles={muebles} filtro={filtro} editando ocupado={ocupado}
           onAbrir={abrirMueble} onNuevo={() => { setPlanoPorcentual(false); abrirDialogo({ tipo: "mueble", mueble: null }); }}
-          onPlano={(id, plano) => ejecutar("tienda_mueble_plano", { p_mueble_id: id, p_plano: plano })} />
+          onPlano={(id, plano) => ejecutar("tienda_mueble_plano", { p_mueble_id: id, p_plano: plano }, "Distribución porcentual guardada")} />
       </CatalogDialog>}
       {panelEnTienda && <div role="dialog" aria-modal="true" aria-label="Reportes En tienda" className="fixed inset-0 z-[80] overflow-y-auto bg-white">
         <EnTienda usuario={usuario} onVolver={() => setPanelEnTienda(false)} />
@@ -524,7 +532,7 @@ export default function GemeloTienda({ tablet, compactoInicial = false, selector
             <MuebleTienda key={mueble.id} mueble={mueble} cara={cara} origenZoom={origenZoom} editando={editando && permisos.estructura}
               ocupado={ocupado} compacto={compacto} seleccion={seleccion} moviendo={moviendo} filtro={filtro}
               onCara={(n) => { setCara(n); setVentana(null); }} onRanura={tocarRanura} onProducto={tocarProducto}
-              onEstructura={(nombre, args) => ejecutar(nombre, args)} onEliminar={eliminarMueble}
+              onEstructura={(nombre, args) => ejecutar(nombre, args, `Estructura actualizada · Mueble ${mueble.letra}`)} onEliminar={eliminarMueble}
               onEtiquetas={(m) => setEtiquetas({ muebleId: m.id, ranuraId: null })}
               onEditar={(m) => abrirDialogo({ tipo: "mueble", mueble: m })}
               onPonerEnPlano={(m) => ejecutar("tienda_mueble_plano", { p_mueble_id: m.id, p_plano: lugarLibre(muebles) }, "Mueble puesto en el plano")} />

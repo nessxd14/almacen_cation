@@ -293,6 +293,30 @@ describe('Por ubicar', () => {
   });
 });
 
+it('la actividad de la sesión solo muestra operaciones exitosas y ordena primero la última', async () => {
+  await montar();
+  const actividad = () => document.querySelector('dialog[aria-label="Actividad de la sesión"]');
+  await pulsar('Actividad de la sesión');
+  expect(actividad().textContent).toContain('Aún no hay operaciones confirmadas');
+  await pulsar('Cerrar actividad');
+
+  await pulsar('Abrir mueble A');
+  await pulsar('Ranura A-0-3');
+  db.errores.gemelo_ranura_bloquear = 'Cambió la ranura.';
+  await pulsar('En limpieza');
+  await pulsar('Actividad de la sesión');
+  expect(actividad().querySelector('ol')).toBeNull();
+  await pulsar('Cerrar actividad');
+
+  delete db.errores.gemelo_ranura_bloquear;
+  await pulsar('Reservada');
+  await pulsar('Ranura A-0-2');
+  await pulsar('Desbloquear ranura');
+  await pulsar('Actividad de la sesión');
+  const entradas = [...actividad().querySelectorAll('li')].map(li => li.firstElementChild.textContent);
+  expect(entradas).toEqual(['Ranura A-0-2 desbloqueada', 'Ranura A-0-3 bloqueada · Reservada']);
+});
+
 describe('ubicar pedido', () => {
   it('agrupa el recorrido por almacén, mantiene los números y abre la ranura elegida', async () => {
     await montar();

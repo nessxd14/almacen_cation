@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Box, Grid2x2, Layers, List, SlidersHorizontal, ChevronDown, ArrowLeft, Info } from "lucide-react";
 import CatalogDialog from "../../CatalogDialog";
 import { supabase } from "../../supabaseClient";
+import { ActividadContext } from "../actividadContext";
 import { armarPlano, parametros } from "./adaptador";
 import Menu from "./Menu";
 import { nombreTipoMueble, coincideTexto } from "../../lib/tienda";
@@ -12,6 +13,7 @@ import Plano from "./Plano";
 import "./isometrico.css";
 
 export default function Visor({ zona, nombre, muebles, tienda = false, puedeEditar, abrirMueble, selector, capas, filtro = { texto: "" }, mueble, volver, children, estructura, agregar, editarEstructura, recargarMuebles, iniciarEdicion, alAbrirEdicion, alCerrarEdicion, fullscreen }) {
+  const actividad = useContext(ActividadContext);
   const [estado, cambiar] = useState(null);
   const [edicionManual, editar] = useState(false);
   const [muebleEdicion, elegirMuebleEdicion] = useState(null);
@@ -92,6 +94,7 @@ export default function Visor({ zona, nombre, muebles, tienda = false, puedeEdit
         : conEstructura ? "gemelo_iso_guardar_estructura" : "gemelo_iso_guardar";
       const { data, error } = await supabase.rpc(rpc, args);
       if (error) throw error;
+      actividad?.registrar(`Plano guardado · ${nombre}`);
       cambiar(conEstructura ? data : { revision: data, muebles: args.p_muebles, superficie: args.p_superficie });
       marcar(false);
       editar(false);

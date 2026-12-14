@@ -445,6 +445,9 @@ describe('Gemelo de la Tienda', () => {
     await pulsar('Volver a Tienda');
     expect(panel().textContent).toContain('RESMA CARTA');
     expect(panel().textContent).toContain('A-0-2');
+    await pulsar('Actividad de la sesión');
+    const actividad = document.querySelector('dialog[aria-label="Actividad de la sesión"]');
+    expect(actividad.textContent).toContain('Conteo en A-0-2 · RESMA CARTA · 0');
   });
 
   it('explica si el lugar seleccionado está fuera de la asignación de conteo', async () => {

@@ -1,5 +1,6 @@
 import FotoProductoTienda from "./FotoProductoTienda";
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
+import { ActividadContext } from '../actividadContext';
 import { indiceProductos, rpcTienda } from '../../lib/tienda';
 import { DialogoConteo } from './DialogosTienda';
 import { useUsuarioActual } from '../../lib/useAuth';
@@ -7,6 +8,7 @@ import { Link } from 'react-router-dom';
 
 // Vista acotada: solamente lectura de Tienda y registro de conteos.
 export default function ConteoTiendaMovil({ selector }) {
+  const actividad = useContext(ActividadContext);
   const usuario = useUsuarioActual();
   const puedeContar = ['admin', 'reponedor'].includes(usuario?.rol);
   const [datos, setDatos] = useState(null);
@@ -28,6 +30,7 @@ export default function ConteoTiendaMovil({ selector }) {
     try {
       const r = await rpcTienda('tienda_conteo_registrar', { p_producto_id: producto.id,
         p_contado_base: n, p_saldo_esperado: producto.stock_tienda });
+      actividad?.registrar(`Conteo de Tienda · ${producto.nombre} · ${r.contado}`);
       setProducto(null); setMensaje(`Conteo guardado: ${r.contado}. Resultado: ${r.resultado}.`);
       await cargar();
     } catch (e) {

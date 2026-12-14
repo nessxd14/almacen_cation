@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { ArrowLeft, Ellipsis, PanelLeft, PanelLeftClose } from "lucide-react";
 import { Boton } from "../ui";
+import { BotonActividad } from "../ActividadSesion";
 import Menu from "./Menu";
 import "./gemelo.css";
 
@@ -37,6 +38,7 @@ export default function Cabecera({ pantalla, selector, usuario, tienda, busqueda
       <div className="gd-acciones">{acciones}
         <Menu etiqueta="Más opciones del gemelo" titulo={<Ellipsis size={19} />}>
           {opciones}
+          <BotonActividad />
           {pantalla.disponible && <Boton title={etiqueta} aria-label={etiqueta} onClick={pantalla.alternar}>
             {pantalla.activa ? <PanelLeft size={16} /> : <PanelLeftClose size={16} />}{pantalla.textoMenu}
           </Boton>}

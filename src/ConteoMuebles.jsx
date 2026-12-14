@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useContext, useEffect, useState } from 'react';
+import { ActividadContext } from './gemelo/actividadContext';
 import { Boton } from './gemelo/ui';
 import { ordenarPendientes, resumenConteos } from './gemelo/tienda/prioridadConteo';
 import { supabase } from './supabaseClient';
@@ -8,6 +9,7 @@ export default function ConteoMuebles(props) {
 }
 
 function PanelConteoMuebles({ productoId=null, editable=false, supervision=false, mostrarSistema=true, buscable=false, revisarProductos=null, sugerencias=false, entrada=null }) {
+ const registrarActividad=useContext(ActividadContext)?.registrar;
  const [lugares,setLugares]=useState([]),[capturas,setCapturas]=useState({}),[motivos,setMotivos]=useState({}),[aviso,setAviso]=useState(''),[error,setError]=useState(''),[ocupado,setOcupado]=useState(false),[cargando,setCargando]=useState(true);
  const [sesion,setSesion]=useState(null);
  const [registrado,setRegistrado]=useState(null);
@@ -52,15 +54,35 @@ function PanelConteoMuebles({ productoId=null, editable=false, supervision=false
   }).catch(e => { if (vivo) setError(e.message); }).finally(() => { if (vivo) setCargando(false); });
   return () => { vivo = false; };
  }, [productoId, editable, entrada]);
- async function ejecutar(nombre,args){setOcupado(true);setError('');try{const {error}=await supabase.rpc(nombre,args);if(error)throw Error(error.message);setCapturas({});setAviso('Conteo guardado');await cargar();if(nombre==='tienda_conteo_lugar_registrar')setRegistrado(args.p_asignacion);if(nombre==='tienda_conteo_lugar_registrar'){const lugar=lugares.find(l=>l.asignacion_id===args.p_asignacion);if(lugar)await revisar(lugar.producto_id);}}catch(e){setError(e.message);}finally{setOcupado(false);}}
+ async function ejecutar(nombre,args){
+  setOcupado(true);
+  setError('');
+  try{
+   const {error}=await supabase.rpc(nombre,args);
+   if(error)throw Error(error.message);
+   const registro=nombre==='tienda_conteo_lugar_registrar';
+   const lugar=lugares.find(l=>registro ? l.asignacion_id===args.p_asignacion : l.conteo_id===args.p_id);
+   if(lugar)registrarActividad?.(registro
+    ? `Conteo en ${lugar.codigo} · ${lugar.nombre} · ${args.p_cantidad}`
+    : `Conteo anulado en ${lugar.codigo} · ${lugar.nombre}`);
+   setCapturas({});
+   setAviso('Conteo guardado');
+   await cargar();
+   if(registro){
+    setRegistrado(args.p_asignacion);
+    if(lugar)await revisar(lugar.producto_id);
+   }
+  }catch(e){setError(e.message);}finally{setOcupado(false);}
+ }
  const [revisiones,setRevisiones]=useState({});
  const quitarRevision=useCallback(id=>{setRevisiones(actual=>{const copia={...actual};delete copia[id];return copia;});},[]);
  const revisar=useCallback(async(id,confirmacion=null)=>{setOcupado(true);setError('');try{
  const {data,error}=await supabase.rpc('tienda_conteo_mueble_revisar',{p_producto:id,p_revision:confirmacion});
  if(error)throw Error(error.message);
+ if(confirmacion!=null&&data.estado==='CONFIRMADO')registrarActividad?.(`Total de Tienda ajustado a ${data.contado} · Producto ${id}`);
  if(data.estado==='CONFIRMAR')setRevisiones(actual=>({...actual,[id]:{...data,producto:id}}));else quitarRevision(id);
  setAviso(data.estado==='CONFIRMADO'?`Stock actualizado a ${data.contado}`:data.mensaje||'');await cargar();
- }catch(e){setError(e.message);quitarRevision(id);await cargar();}finally{setOcupado(false);}},[cargar,quitarRevision]);
+ }catch(e){setError(e.message);quitarRevision(id);await cargar();}finally{setOcupado(false);}},[cargar,quitarRevision,registrarActividad]);
  useEffect(()=>{if(revisarProductos)void (async()=>{for(const id of revisarProductos)await revisar(id);})();},[revisarProductos,revisar]);
  const [busqueda,setBusqueda]=useState('');
  const q=busqueda.trim().toLocaleLowerCase();

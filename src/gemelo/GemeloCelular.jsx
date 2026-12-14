@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import EscanerCodigo from "../EscanerCodigo";
 import Historial from "./Historial";
@@ -7,6 +7,8 @@ import CantidadTraslado from "./CantidadTraslado";
 import { prepararTraslado } from "./trasladoRanura";
 import { animarOperacion } from "./isometrico/movimiento";
 import { Aviso, Boton, Confirmar } from "./ui";
+import { BotonActividad } from "./ActividadSesion";
+import { ActividadContext } from "./actividadContext";
 import { usePantallaCompleta } from "./usePantallaCompleta";
 import { useUsuarioActual } from "../lib/useAuth";
 import {
@@ -150,6 +152,7 @@ function Colocar({ destino, ocupado, avisar, onColocar }) {
 }
 
 export default function GemeloCelular({ onSalir, entrada, fullscreen }) {
+  const actividad = useContext(ActividadContext);
   const usuario = useUsuarioActual();
   const puedeOperar = usuario?.rol === "admin" || usuario?.rol === "almacenero";
   const pantalla = usePantallaCompleta(false);
@@ -218,6 +221,7 @@ export default function GemeloCelular({ onSalir, entrada, fullscreen }) {
     try {
       await rpc(nombre, args);
       avisar(mensaje);
+      actividad?.registrar(mensaje);
       abrirRanura(ubicacionId, paso, nombre === "gemelo_conteo_registrar");
     } catch (e) {
       avisar(e.message, "error");
@@ -269,7 +273,7 @@ export default function GemeloCelular({ onSalir, entrada, fullscreen }) {
           <div className="gemelo-numero text-lg text-slate-800">{titulo}</div>
           <div className="text-xs text-slate-500">{paso.id === "inicio" ? "Modo celular" : etiqueta}</div>
         </div>
-        {fullscreen && <div className="ml-auto">{fullscreen}</div>}
+        <div className="ml-auto flex items-center gap-1"><BotonActividad compacto />{fullscreen}</div>
       </header>
 
       <main key={`${paso.id}:${ubicacionId ?? ""}`} className="gemelo-deslizar flex flex-1 flex-col gap-3">
