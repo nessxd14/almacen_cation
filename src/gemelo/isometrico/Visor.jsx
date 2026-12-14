@@ -12,9 +12,10 @@ import Editor from "./Editor";
 import Plano from "./Plano";
 import "./isometrico.css";
 
-export default function Visor({ zona, nombre, muebles, tienda = false, puedeEditar, abrirMueble, selector, capas, filtro = { texto: "" }, mueble, volver, children, estructura, agregar, editarEstructura, recargarMuebles, iniciarEdicion, alCerrarEdicion }) {
+export default function Visor({ zona, nombre, muebles, tienda = false, puedeEditar, abrirMueble, selector, capas, filtro = { texto: "" }, mueble, volver, children, estructura, agregar, editarEstructura, recargarMuebles, iniciarEdicion, alAbrirEdicion, alCerrarEdicion }) {
   const [estado, cambiar] = useState(null);
   const [edicionManual, editar] = useState(false);
+  const [muebleEdicion, elegirMuebleEdicion] = useState(null);
   const [sucio, marcar] = useState(false);
   const [ocupado, guardar] = useState(false);
   const [error, avisar] = useState("");
@@ -24,7 +25,7 @@ export default function Visor({ zona, nombre, muebles, tienda = false, puedeEdit
   const capa = filtro.antiguedad ? "age" : filtro.huecos || filtro.soloDesfases ? "alert" : "normal";
   const plano = useMemo(() => estado && armarPlano(muebles, estado, tienda), [muebles, estado, tienda]);
   const puedeDibujar = puedeEditar && estado && !estado.pendiente;
-  const editando = puedeDibujar && (edicionManual || iniciarEdicion);
+  const edicionAbierta = puedeEditar && (edicionManual || iniciarEdicion);
 
   useEffect(() => {
     let vigente = true;
@@ -47,13 +48,20 @@ export default function Visor({ zona, nombre, muebles, tienda = false, puedeEdit
 
   function salir(despues) {
     if (ocupado || (sucio && !window.confirm("¿Descartar los cambios del plano?"))) return;
-    if (editando) {
+    if (edicionAbierta) {
       editar(false);
+      elegirMuebleEdicion(null);
       alCerrarEdicion?.();
       marcar(false);
       avisar("");
       despues?.();
     }
+  }
+
+  function abrirEditor(letra = null) {
+    alAbrirEdicion?.();
+    elegirMuebleEdicion(letra);
+    editar(true);
   }
 
   async function guardarPlano(plano) {
@@ -70,6 +78,7 @@ export default function Visor({ zona, nombre, muebles, tienda = false, puedeEdit
       cambiar(conEstructura ? data : { revision: data, muebles: args.p_muebles, superficie: args.p_superficie });
       marcar(false);
       editar(false);
+      elegirMuebleEdicion(null);
       alCerrarEdicion?.();
       if (conEstructura) recargarMuebles?.();
     } catch (e) {
@@ -136,7 +145,7 @@ export default function Visor({ zona, nombre, muebles, tienda = false, puedeEdit
         <span className="gd-total">{mueble ? mueble.nombre : plural(muebles.length, "mueble", "muebles")}</span>
         <div className="gd-vistas">
           {puedeDibujar &&
-            <button type="button" onClick={() => editar(true)} aria-label="Editar plano" title="Editar plano">
+            <button type="button" onClick={() => abrirEditor()} aria-label="Editar plano" title="Editar plano">
               <SlidersHorizontal size={16}/><span>Editar plano</span>
             </button>}
           {capas && <Menu clase={capa !== "normal" ? "gd-activo" : ""} etiqueta="Capas"
@@ -159,7 +168,9 @@ export default function Visor({ zona, nombre, muebles, tienda = false, puedeEdit
             <button type="button" onClick={() => reintentar(n => n + 1)}>Reintentar</button>
           </div>}
           {!!sueltos.length && <div className="gd-sueltos">Sin colocar
-            {sueltos.map(m => <button key={m.dbId} type="button" onClick={() => abrir(m)}>{m.id} · {m.name}</button>)}
+            {sueltos.map(m => <button key={m.dbId} type="button" onClick={e => abrir(m, e.currentTarget)}>{m.id} · {m.name}</button>)}
+            <button type="button" onClick={() => setVerLista(true)}>Ver lista</button>
+            {puedeDibujar && <button type="button" onClick={() => abrirEditor(sueltos[0].id)}>Reubicar</button>}
           </div>}
           <div className="gd-escena">
             <Plano items={plano.items} s={plano.s} store={tienda} focus={foco} go={abrir} top={planta} layer={capa}/>
@@ -172,12 +183,27 @@ export default function Visor({ zona, nombre, muebles, tienda = false, puedeEdit
         {!mueble && plano && <small><Info size={13}/>{area(plano.s)/4} m² · {estado.revision ? "Plano esquemático" : "Distribución sugerida"}</small>}
       </footer>
     </section>
-    {editando && puedeEditar && <CatalogDialog label="Editar plano" className="gemelo-iso" onClose={() => salir()}>
+    {edicionAbierta && puedeDibujar && <CatalogDialog label="Editar plano" className="gemelo-iso" onClose={() => salir()}>
       {error && <div role="alert" className="aviso">{error}</div>}
       {ocupado && <div role="status" className="aviso">Guardando plano…</div>}
       <div className="editor" inert={ocupado}>
-        <Editor plano={plano} muebleInicial={mueble?.letra} store={tienda} fullscreen={fullscreen} save={guardarPlano} exit={() => salir()} onDirty={marcar}
+        <Editor plano={plano} muebleInicial={muebleEdicion ?? mueble?.letra} store={tienda} fullscreen={fullscreen} save={guardarPlano} exit={() => salir()} onDirty={marcar}
           onEstructura={editarEstructura && (id => salir(() => editarEstructura(id)))}/>
+      </div>
+    </CatalogDialog>}
+    {edicionAbierta && !puedeDibujar && <CatalogDialog label="Editar plano" onClose={() => salir()}>
+      <div className="flex flex-col gap-3 p-5">
+        <h2 className="text-lg font-bold">Editar plano</h2>
+        <p role="status">{estado?.fallo
+          ? "No se pudo leer la distribución."
+          : estado?.pendiente
+            ? "El guardado del plano aún no está disponible."
+            : "Cargando la distribución…"}</p>
+        <div className="gd-mensaje">
+          {estado?.pendiente && <button type="button" onClick={() => { cambiar(null); reintentar(n => n + 1); }}>Reintentar</button>}
+          {editarEstructura && <button type="button" onClick={() => salir(() => editarEstructura(mueble?.id))}>Administrar estructura</button>}
+          <button type="button" onClick={() => salir()}>Cerrar</button>
+        </div>
       </div>
     </CatalogDialog>}
   </>}</AccionesPlano>;

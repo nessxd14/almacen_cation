@@ -46,6 +46,7 @@ export default function GemeloTienda({ tablet, compactoInicial = false, selector
   const [confirmacion, setConfirmacion] = useState(null);
   const [etiquetas, setEtiquetas] = useState(null); // { muebleId, ranuraId|null }
   const [editando, setEditando] = useState(false);
+  const [zonaEnEdicion, setZonaEnEdicion] = useState(null);
   const [capa, setCapa] = useState(null); // "huecos" | "antiguedad"
   const [compacto, setCompacto] = useState(compactoInicial);
   const [texto, setTexto] = useState("");
@@ -115,6 +116,12 @@ export default function GemeloTienda({ tablet, compactoInicial = false, selector
       setOcupado(false);
       recargar();
     }
+  }
+
+  function prepararEdicionPlano() {
+    setMoviendo(null);
+    setVentana(null);
+    setEditando(false);
   }
 
   function abrirMueble(id, bloque) {
@@ -410,7 +417,11 @@ export default function GemeloTienda({ tablet, compactoInicial = false, selector
           {onCelular && <Boton onClick={onCelular}>Modo celular</Boton>}
         {puedeRevisarReportes && <button type="button" className="flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 px-3 text-[13px] font-semibold text-slate-700 hover:bg-white" onClick={() => setPanelEnTienda(true)}>En tienda · Por validar</button>}
         {puedeRevisarReportes && <button type="button" className="flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 px-3 text-[13px] font-semibold text-slate-700 hover:bg-white" onClick={() => setPanelAsignaciones(true)}>Sectores y reponedores</button>}
-          {permisos.estructura && <Boton tono={editando ? "activo" : "neutro"} aria-pressed={editando} onClick={() => setEditando((v) => !v)}>Modo edición</Boton>}
+          {permisos.estructura && <Boton disabled={ocupado} onClick={() => {
+            prepararEdicionPlano();
+            setZonaEnEdicion(datos.zona_id);
+          }}>Modo edición</Boton>}
+          {permisos.estructura && <Boton tono={editando ? "activo" : "neutro"} aria-pressed={editando} onClick={() => setEditando((v) => !v)}>Administrar estructura</Boton>}
           {permisos.estructura && <Boton disabled={ocupado} onClick={() => abrirDialogo({ tipo: "mueble", mueble: null })}>+ Mueble</Boton>}
         </>}
       />
@@ -453,6 +464,8 @@ export default function GemeloTienda({ tablet, compactoInicial = false, selector
           )}
           <Visor key={datos.zona_id} tienda zona={datos.zona_id} nombre="Tienda" muebles={muebles} recargarMuebles={recargar}
             puedeEditar={permisos.estructura} abrirMueble={abrirMueble}
+            iniciarEdicion={zonaEnEdicion === datos.zona_id}
+            alAbrirEdicion={prepararEdicionPlano} alCerrarEdicion={() => setZonaEnEdicion(null)}
             mueble={mueble} volver={verPlano} filtro={filtro}
             editarEstructura={permisos.estructura && (id => {
               if (id) abrirMueble(id);

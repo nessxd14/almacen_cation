@@ -103,6 +103,20 @@ it("un lector ve el plano guardado sin herramientas de edición", async () => {
   expect(boton("Editar plano")).toBeUndefined();
 });
 
+it("permite abrir la lista o reubicar el primer mueble sin posición", async () => {
+  supabase.rpc.mockResolvedValueOnce({ data: {
+    revision: 1, superficie: { w: 24, d: 20, tiles: {} },
+    muebles: [{ id: 572, x: 0, y: 0, w: 8, d: 2, h: 220, type: "rack", turn: false, off: true }],
+  } });
+  await abrir(vi.fn());
+  await pulsar("Ver lista");
+  expect(document.querySelector(".gd-lista").textContent).toContain("Sin colocar");
+  await pulsar("Mostrar plano");
+  await pulsar("Reubicar");
+  expect(document.querySelector("dialog[open]").textContent).toContain("Mueble AA");
+  expect(boton("Buscar espacio libre")).toBeTruthy();
+});
+
 it("duplica en el borrador sin copiar productos y guarda la geometría y el alta juntas", async () => {
   supabase.rpc.mockResolvedValueOnce({ data: vacio })
     .mockResolvedValueOnce({ error: { code: "PGRST202", message: "Sin migración" } });

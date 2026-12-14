@@ -68,7 +68,7 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector }) {
 
   const [resumen, setResumen] = useState(null);
   const [zonaElegida, setZonaElegida] = useState(null);
-  const [zonaParaDibujar, setZonaParaDibujar] = useState(null);
+  const [zonaEnEdicion, setZonaEnEdicion] = useState(null);
   const [zona, setZona] = useState(null);
   const [errorCarga, setErrorCarga] = useState("");
   const [version, setVersion] = useState(0);
@@ -213,7 +213,7 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector }) {
   }
 
   function elegirZona(id) {
-    setZonaParaDibujar(null);
+    setZonaEnEdicion(null);
     setZonaElegida(id);
     verPlano();
   }
@@ -463,9 +463,18 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector }) {
     const { ok, data } = await ejecutar("gemelo_zona_crear", { p_nombre: nombre }, "Almacén creado");
     if (ok) {
       elegirZona(data);
-      setZonaParaDibujar(data);
+      prepararEdicionPlano();
+      setZonaEnEdicion(data);
     }
     return ok;
+  }
+
+  function prepararEdicionPlano() {
+    setMoviendo(null);
+    setColocando(null);
+    setDestinoMovimiento(null);
+    setVentana(null);
+    setEditando(false);
   }
 
   function borrado(accion) {
@@ -591,7 +600,11 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector }) {
         opciones={<>
           <Boton aria-pressed={vistaRapida} onClick={() => { setVistaRapida(!vistaRapida); setVentana(null); }}>Ventana rápida</Boton>
           <Boton onClick={onCelular}><Smartphone size={16} aria-hidden="true" />Modo celular</Boton>
-          {esAdmin && <Boton tono={editando ? "activo" : "neutro"} aria-pressed={editando} onClick={() => setEditando((v) => !v)}>Modo edición</Boton>}
+          {esAdmin && <Boton disabled={ocupado || zonaLista?.estado !== "activo"} onClick={() => {
+            prepararEdicionPlano();
+            setZonaEnEdicion(zonaLista.id);
+          }}>Modo edición</Boton>}
+          {esAdmin && <Boton tono={editando ? "activo" : "neutro"} aria-pressed={editando} onClick={() => setEditando((v) => !v)}>Administrar estructura</Boton>}
           {esAdmin && <Boton disabled={ocupado || !zonaLista} onClick={agregarMueble}>+ Agregar mueble</Boton>}
         </>}
       />
@@ -633,8 +646,8 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector }) {
           )}
           <Visor key={zonaId} zona={zonaLista?.id} nombre={zonaLista?.codigo} muebles={zonaLista?.muebles || []} recargarMuebles={recargar}
             puedeEditar={esAdmin && zonaLista?.estado === "activo"} abrirMueble={abrirMueble}
-            iniciarEdicion={zonaLista != null && zonaLista.id === zonaParaDibujar}
-            alCerrarEdicion={() => setZonaParaDibujar(null)}
+            iniciarEdicion={zonaLista != null && zonaLista.id === zonaEnEdicion}
+            alAbrirEdicion={prepararEdicionPlano} alCerrarEdicion={() => setZonaEnEdicion(null)}
             mueble={mueble} volver={verPlano} filtro={filtro}
             editarEstructura={esAdmin && (id => {
               if (id) abrirMueble(id);

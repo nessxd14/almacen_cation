@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import GemeloDigitalApp from './GemeloDigitalApp';
 
-const db = vi.hoisted(() => ({ rpcs: [], rol: 'admin', huecoResma: true, conteosSugeridos: false }));
+const db = vi.hoisted(() => ({ rpcs: [], rol: 'admin', huecoResma: true, conteosSugeridos: false, planoDisponible: false }));
 
 const producto = (id, nombre, extra = {}) => ({
   id, nombre, sku: `SKU-${id}`, tipo: 'producto', unidad_base: 'unidad', imagen_miniatura_url: null,
@@ -47,6 +47,7 @@ function gemelo() {
 
 function responder(nombre) {
   switch (nombre) {
+    case 'gemelo_iso_leer': return db.planoDisponible ? { revision: 0, superficie: null, muebles: [] } : null;
     case 'tienda_conteo_hoy': return db.conteosSugeridos ? {
       pendientes: 2,
       lugares: [
@@ -104,7 +105,7 @@ const panel = () => document.querySelector('aside[aria-label="Detalle"]');
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-  db.rpcs = []; db.huecoResma = true; db.conteosSugeridos = false;
+  db.rpcs = []; db.huecoResma = true; db.conteosSugeridos = false; db.planoDisponible = false;
   window.localStorage.setItem('gemelo.sucursal', 'tienda');
   window.happyDOM.setViewport({ width: 1400, height: 900 });
   contenedor = document.createElement('div');
@@ -403,9 +404,25 @@ describe('Gemelo de la Tienda', () => {
     expect(llamadas('tienda_mueble_crear')[0].args).toMatchObject({ p_tipo: 'gondola', p_caras: 1 });
   });
 
-  it('en modo edición arrastrar un mueble guarda su lugar en el plano, encajado de 2 en 2', async () => {
+  it('Modo edición abre las propiedades del mueble visible en el isométrico', async () => {
+    db.planoDisponible = true;
+    await montar('admin');
+    await pulsar('Abrir Góndola central');
+    await pulsar('Modo edición');
+    const editor = document.querySelector('dialog[aria-label="Editar plano"][open]');
+    expect(editor.textContent).toContain('Duplicar vacío');
+    expect(editor.textContent).toContain('Mueble C');
+    await pulsar('Salir de edición');
+    expect(document.querySelector('dialog[aria-label="Editar plano"][open]')).toBeNull();
+    expect(document.querySelector('section[aria-label="Mueble C"]')).toBeTruthy();
+  });
+
+  it('mantiene la distribución histórica cuando no se pudo leer la geometría', async () => {
     await montar('admin');
     await pulsar('Modo edición');
+    const editor = document.querySelector('dialog[aria-label="Editar plano"][open]');
+    expect(editor.textContent).toContain('No se pudo leer la distribución');
+    await pulsar(boton('Administrar estructura', editor));
     await pulsar('Distribución histórica (%)');
     document.querySelector('dialog .gemelo-plano').getBoundingClientRect = rect(0, 0, 1000, 500);
     const bloque = boton('Mover Góndola central');

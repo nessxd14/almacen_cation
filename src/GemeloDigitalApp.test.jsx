@@ -249,6 +249,10 @@ describe('Gemelo digital', () => {
     });
     expect(editor()).toBeNull();
     expect(contenedor.querySelector('[aria-label="Elegir almacén"]').textContent).toContain('DEPÓSITO NUEVO');
+    await pulsar('Modo edición');
+    expect(editor().textContent).toContain('Forma inicial');
+    await pulsar('Salir de edición');
+    expect(editor()).toBeNull();
   });
 
   it('el almacenero no tiene botones de estructura ni «+ Nuevo almacén»', async () => {
