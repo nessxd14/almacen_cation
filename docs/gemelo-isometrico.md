@@ -41,15 +41,24 @@ La [migración 20261214120000_gemelo_mover_parcial.sql](../supabase/migrations/2
 
 La [migración 20261214120500_gemelo_copia_orientacion.sql](../supabase/migrations/20261214120500_gemelo_copia_orientacion.sql) conserva las orientaciones al duplicar muebles de Tienda y permite editarlas en borradores nuevos antes de guardar. La firma de guardado se mantiene. Se incluyen [ensayo](../supabase/ensayos/20261214120500_gemelo_copia_orientacion_ENSAYO.sql) y [verificación](../supabase/tests/20261214120500_gemelo_copia_orientacion_VERIFICAR.sql).
 
-Las tablas privadas `gemelo.iso_plano` y `gemelo.iso_posicion` solo contienen el diseño, su versión y metadatos. Las claves externas retiran la representación al eliminar un mueble o zona desde los flujos existentes. No hay funciones reemplazadas, triggers nuevos ni escrituras en stock o kardex.
+Las tablas privadas `gemelo.iso_plano` y `gemelo.iso_posicion` contienen el diseño, su versión y metadatos. Las claves externas retiran la representación al eliminar un mueble o zona desde los flujos existentes. Guardar la geometría del plano no cambia el stock. El traslado parcial registra sus movimientos previstos en el kardex.
 
-## Bloqueo para integrar
+## Estado de Supabase y orden de aplicación
 
-**Verificación en destino.** Ness informó que aplicó la migración y ejecutó la consulta de verificación. La migración [20261212230000_gemelo_isometrico.sql](../supabase/migrations/20261212230000_gemelo_isometrico.sql) bloquea la integración con guardado compartido. Verificar que estén aplicadas las migraciones históricas de gemelo digital, mejoras y tienda del 8 y 9 de diciembre de 2026. Revisar las firmas presentes en destino antes de aplicar.
+El 14 de diciembre de 2026 se ejecutó en el proyecto que usa la app local la [verificación de la migración base](../supabase/tests/20261212230000_gemelo_isometrico_VERIFICAR.sql). Las dos funciones están instaladas con ruta fija y ejecución para `authenticated` y `service_role`. El rol `anon` carece de ejecución y ambas tablas son privadas. La migración [20261212230000_gemelo_isometrico.sql](../supabase/migrations/20261212230000_gemelo_isometrico.sql) no figura en el historial de migraciones del proyecto, pero el catálogo confirma que está instalada. También están presentes las funciones históricas de lectura de Almacén y Tienda y las de conteo por lugar y revisión del total.
 
-1. El [ensayo](../supabase/ensayos/20261212230000_gemelo_isometrico_ENSAYO.sql) se ejecuta en laboratorio desechable con los prerrequisitos y una cuenta de administrador de prueba. La excepción final es intencional. En la prueba local de Tienda se obtuvo revisión 1, dos muebles y una superficie de 24 × 20 celdas con una entrada. Tras el rollback se verificó la ausencia de la tabla nueva.
-2. Ness revisa los resultados. La aplicación en destino queda a cargo de Ness o requiere su autorización explícita.
-3. En otra sesión, ejecutar la [consulta de verificación](../supabase/tests/20261212230000_gemelo_isometrico_VERIFICAR.sql). Se esperan dos firmas, ambas con ruta fija, tablas privadas, sin acceso anónimo y con ejecución para authenticated y service_role. Verificar lectura por roles, edición como administrador y conservación del plano original antes del merge.
+Las seis migraciones siguientes siguen pendientes según el catálogo del proyecto. Se comprobó la presencia de las funciones y tablas que utilizan como prerrequisitos, incluidas las dos columnas de orientación de muebles. Aplicar por orden de versión.
+
+| Versión | Qué habilita | Ensayo | Verificación |
+| --- | --- | --- | --- |
+| [20261213000100](../supabase/migrations/20261213000100_gemelo_buscar_ranura.sql) | Buscar ranuras en todos los almacenes | [SQL](../supabase/ensayos/20261213000100_gemelo_buscar_ranura_ENSAYO.sql) | [SQL](../supabase/tests/20261213000100_gemelo_buscar_ranura_VERIFICAR.sql) |
+| [20261213220500](../supabase/migrations/20261213220500_gemelo_iso_altas.sql) | Crear, duplicar y eliminar muebles vacíos desde el editor | [SQL](../supabase/ensayos/20261213220500_gemelo_iso_altas_ENSAYO.sql) | [SQL](../supabase/tests/20261213220500_gemelo_iso_altas_VERIFICAR.sql) |
+| [20261213222000](../supabase/migrations/20261213222000_gemelo_iso_ajustes.sql) | Editar niveles, ranuras y caras | [SQL](../supabase/ensayos/20261213222000_gemelo_iso_ajustes_ENSAYO.sql) | [SQL](../supabase/tests/20261213222000_gemelo_iso_ajustes_VERIFICAR.sql) |
+| [20261213223000](../supabase/migrations/20261213223000_gemelo_tienda_conteo_hoy.sql) | Sugerir conteos y corregir el envío del conteo cíclico | [SQL](../supabase/ensayos/20261213223000_gemelo_tienda_conteo_hoy_ENSAYO.sql) | [SQL](../supabase/tests/20261213223000_gemelo_tienda_conteo_hoy_VERIFICAR.sql) |
+| [20261214120000](../supabase/migrations/20261214120000_gemelo_mover_parcial.sql) | Trasladar una parte del saldo o asignar el destino | [SQL](../supabase/ensayos/20261214120000_gemelo_mover_parcial_ENSAYO.sql) | [SQL](../supabase/tests/20261214120000_gemelo_mover_parcial_VERIFICAR.sql) |
+| [20261214120500](../supabase/migrations/20261214120500_gemelo_copia_orientacion.sql) | Copiar y editar las notas de orientación de Tienda | [SQL](../supabase/ensayos/20261214120500_gemelo_copia_orientacion_ENSAYO.sql) | [SQL](../supabase/tests/20261214120500_gemelo_copia_orientacion_VERIFICAR.sql) |
+
+Ness revisa los ensayos y aplica las migraciones pendientes o autoriza expresamente su aplicación. Después se ejecutan las verificaciones en otra sesión y se comprueban los flujos con los roles operativos en la app.
 
 ## Comprobaciones locales
 
