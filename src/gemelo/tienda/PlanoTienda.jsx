@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { Boton } from "../ui";
-import { coincideTexto, moverPlano, nombreTipoMueble, ranurasMueble, resumenMuebleTienda } from "../../lib/tienda";
+import { coincideTexto, lugarLibre, moverPlano, nombreTipoMueble, ranurasMueble, resumenMuebleTienda } from "../../lib/tienda";
 import { plural } from "../../lib/gemelo";
 
 const Insignia = ({ n }) => (
@@ -101,9 +101,18 @@ export default function PlanoTienda({ muebles, filtro, editando, ocupado, onAbri
       </div>
 
       {sinPlano.length > 0 && (
-        <p className="mt-3 text-xs text-slate-500">
-          Sin lugar en el plano: {sinPlano.map((m) => m.letra).join(", ")}. {editando ? "Ábrelo y usa «Poner en el plano»." : ""}
-        </p>
+        <div className="mt-3 text-xs text-slate-600">
+          <p>Sin posición en la distribución histórica</p>
+          {editando ? <ul className="mt-2 flex flex-wrap gap-2">
+            {sinPlano.map(m => {
+              const nombre = m.nombre || `Mueble ${m.letra}`;
+              return <li key={m.id}>
+                <Boton disabled={ocupado} onClick={() => onPlano(m.id, lugarLibre(muebles))}
+                  aria-label={`Ubicar ${nombre} en la distribución histórica`}>{nombre}</Boton>
+              </li>;
+            })}
+          </ul> : <p>{sinPlano.map(m => m.letra).join(", ")}</p>}
+        </div>
       )}
     </section>
   );

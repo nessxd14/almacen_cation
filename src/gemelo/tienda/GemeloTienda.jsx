@@ -284,11 +284,14 @@ export default function GemeloTienda({ tablet, compactoInicial = false, selector
         "Mueble actualizado", () => setDialogo(null));
       return;
     }
-    const plano = lugarLibre(muebles);
+    const historico = dialogo.historico;
     ejecutar("tienda_mueble_crear", {
       p_letra: f.letra || null, p_nombre: f.nombre || null, p_tipo: f.tipo, p_caras: Number(f.caras),
-      p_niveles: Number(f.niveles), p_ranuras: Number(f.ranuras), p_plano: plano,
-    }, "Mueble creado · arrástralo a su lugar en el plano", () => setDialogo(null));
+      p_niveles: Number(f.niveles), p_ranuras: Number(f.ranuras), p_plano: historico ? lugarLibre(muebles) : null,
+    }, historico ? "Mueble añadido a la distribución histórica" : "Mueble creado · ubícalo desde Sin colocar", () => {
+      setDialogo(null);
+      if (historico) setPlanoPorcentual(true);
+    });
   }
 
   function eliminarMueble(m) {
@@ -468,7 +471,7 @@ export default function GemeloTienda({ tablet, compactoInicial = false, selector
       {planoPorcentual && permisos.estructura && <CatalogDialog label="Distribución porcentual de Tienda" onClose={() => setPlanoPorcentual(false)}>
         <div className="p-4"><Boton onClick={() => setPlanoPorcentual(false)}>Cerrar distribución histórica</Boton></div>
         <PlanoTienda muebles={muebles} filtro={filtro} editando ocupado={ocupado}
-          onAbrir={abrirMueble} onNuevo={() => { setPlanoPorcentual(false); abrirDialogo({ tipo: "mueble", mueble: null }); }}
+          onAbrir={abrirMueble} onNuevo={() => { setPlanoPorcentual(false); abrirDialogo({ tipo: "mueble", mueble: null, historico: true }); }}
           onPlano={(id, plano) => ejecutar("tienda_mueble_plano", { p_mueble_id: id, p_plano: plano }, "Distribución porcentual guardada")} />
       </CatalogDialog>}
       {panelEnTienda && <div role="dialog" aria-modal="true" aria-label="Reportes En tienda" className="fixed inset-0 z-[80] overflow-y-auto bg-white">
@@ -534,8 +537,7 @@ export default function GemeloTienda({ tablet, compactoInicial = false, selector
               onCara={(n) => { setCara(n); setVentana(null); }} onRanura={tocarRanura} onProducto={tocarProducto}
               onEstructura={(nombre, args) => ejecutar(nombre, args, `Estructura actualizada · Mueble ${mueble.letra}`)} onEliminar={eliminarMueble}
               onEtiquetas={(m) => setEtiquetas({ muebleId: m.id, ranuraId: null })}
-              onEditar={(m) => abrirDialogo({ tipo: "mueble", mueble: m })}
-              onPonerEnPlano={(m) => ejecutar("tienda_mueble_plano", { p_mueble_id: m.id, p_plano: lugarLibre(muebles) }, "Mueble puesto en el plano")} />
+              onEditar={(m) => abrirDialogo({ tipo: "mueble", mueble: m })} />
             ) : null}
           </Visor>
         </div>

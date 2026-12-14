@@ -122,6 +122,7 @@ export default function Visor({ zona, nombre, muebles, tienda = false, puedeEdit
   });
   const foco = filtrando ? filas.filter(f => f.hallado).map(f => f.m.letra) : null;
   const figuras = new Map(plano?.items.map(mueble => [mueble.dbId, mueble]));
+  const etiquetaEditor = figuras.get(muebleId)?.off ? "Ubicar en el plano" : "Editar plano";
   const sueltos = plano?.items.filter(m => m.off) ?? [];
   function entrar(id, el) {
     if (id === muebleId) botonVolver.current?.focus();
@@ -177,8 +178,8 @@ export default function Visor({ zona, nombre, muebles, tienda = false, puedeEdit
         <span className="gd-total">{mueble ? mueble.nombre : plural(muebles.length, "mueble", "muebles")}</span>
         <div className="gd-vistas">
           {puedeDibujar &&
-            <button type="button" onClick={() => abrirEditor()} aria-label="Editar plano" title="Editar plano">
-              <SlidersHorizontal size={16}/><span>Editar plano</span>
+            <button type="button" onClick={() => abrirEditor()} aria-label={etiquetaEditor} title={etiquetaEditor}>
+              <SlidersHorizontal size={16}/><span>{etiquetaEditor}</span>
             </button>}
           {capas && <Menu clase={capa !== "normal" ? "gd-activo" : ""} etiqueta="Capas"
             titulo={<><Layers size={17}/><span>Capas</span><ChevronDown size={14}/></>}>{capas}</Menu>}

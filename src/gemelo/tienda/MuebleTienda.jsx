@@ -2,7 +2,7 @@ import ResumenRanura from "../ResumenRanura";
 import { sample } from "../isometrico/contenido";
 import { diasDesde } from "../../lib/gemelo";
 import { useState } from "react";
-import { BookOpen, MapPin, Package, Pencil, QrCode } from "lucide-react";
+import { BookOpen, Package, Pencil, QrCode } from "lucide-react";
 import { Boton } from "../ui";
 import { abreviaturaUnidad, cantidad, nivelAntiguedad, plural } from "../../lib/gemelo";
 import {
@@ -80,7 +80,7 @@ function RanuraTienda({ ranura, seleccion, moviendo, filtro, compacto, onRanura,
 
 export default function MuebleTienda({
   mueble, cara, origenZoom, editando, ocupado, compacto, seleccion, moviendo, filtro,
-  onCara, onRanura, onProducto, onEstructura, onEliminar, onEtiquetas, onEditar, onPonerEnPlano,
+  onCara, onRanura, onProducto, onEstructura, onEliminar, onEtiquetas, onEditar,
 }) {
   const lado = ladoDe(mueble, cara);
   const resumen = resumenMuebleTienda(mueble);
@@ -105,7 +105,6 @@ export default function MuebleTienda({
         {editando && (
           <div className="gemelo-aparecer flex flex-wrap items-center gap-2">
             <Boton disabled={ocupado} onClick={() => onEditar(mueble)}><Pencil size={14} aria-hidden="true" />Editar</Boton>
-            {!mueble.plano && <Boton disabled={ocupado} onClick={() => onPonerEnPlano(mueble)}><MapPin size={14} aria-hidden="true" />Poner en el plano</Boton>}
             <span className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white py-1 pl-3 pr-1 text-[13px] font-semibold">
               Niveles
               <Boton className="w-10 !px-0" disabled={ocupado} aria-label="Quitar nivel (el de arriba)"

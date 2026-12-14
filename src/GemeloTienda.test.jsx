@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import GemeloDigitalApp from './GemeloDigitalApp';
 
-const db = vi.hoisted(() => ({ rpcs: [], rol: 'admin', huecoResma: true, conteosSugeridos: false, planoDisponible: false, puedeContarExhibicion: null, ranuraCompartida: false }));
+const db = vi.hoisted(() => ({ rpcs: [], rol: 'admin', huecoResma: true, conteosSugeridos: false, planoDisponible: false, puedeContarExhibicion: null, ranuraCompartida: false, muebleSinPlano: false }));
 
 const producto = (id, nombre, extra = {}) => ({
   id, nombre, sku: `SKU-${id}`, tipo: 'producto', unidad_base: 'unidad', imagen_miniatura_url: null,
@@ -27,7 +27,8 @@ function gemelo() {
     sucursal_id: 2, almacen_sucursal_id: 1, zona_id: 90, piso_ubicacion_id: 70,
     muebles: [
       {
-        id: 10, letra: 'A', nombre: 'Pared izquierda', tipo: 'pared', caras: 1, plano: { x: 2, y: 4, w: 30, h: 8 }, cara1_nota: null, cara2_nota: null,
+        id: 10, letra: 'A', nombre: 'Pared izquierda', tipo: 'pared', caras: 1,
+        plano: db.muebleSinPlano ? null : { x: 2, y: 4, w: 30, h: 8 }, cara1_nota: null, cara2_nota: null,
         lados: [{ cara: 1, niveles: [{ nivel: 0, ranuras: [ranura(1, 1, 'A-0-1', [colores]), ranura(2, 2, 'A-0-2', [resma(), libro, ...adicionales])] }] }],
       },
       {
@@ -49,9 +50,10 @@ function gemelo() {
   };
 }
 
-function responder(nombre) {
+function responder(nombre, args) {
   switch (nombre) {
     case 'gemelo_iso_leer': return db.planoDisponible ? { revision: 0, superficie: null, muebles: [] } : null;
+    case 'gemelo_iso_guardar': return args.p_revision + 1;
     case 'tienda_conteo_hoy': return db.conteosSugeridos ? {
       pendientes: 2,
       lugares: [
@@ -116,6 +118,7 @@ beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   db.rpcs = []; db.huecoResma = true; db.conteosSugeridos = false; db.planoDisponible = false; db.puedeContarExhibicion = null;
   db.ranuraCompartida = false;
+  db.muebleSinPlano = false;
   window.localStorage.setItem('gemelo.sucursal', 'tienda');
   window.happyDOM.setViewport({ width: 1400, height: 900 });
   contenedor = document.createElement('div');
@@ -542,7 +545,40 @@ describe('Gemelo de la Tienda', () => {
     await pulsar(boton('Góndola', dialogo));
     expect(boton('Góndola', dialogo).getAttribute('aria-pressed')).toBe('true');
     await pulsar(boton('Crear mueble', dialogo));
-    expect(llamadas('tienda_mueble_crear')[0].args).toMatchObject({ p_tipo: 'gondola', p_caras: 1 });
+    expect(llamadas('tienda_mueble_crear')[0].args).toMatchObject({ p_tipo: 'gondola', p_caras: 1, p_plano: null });
+  });
+
+  it('ubica un mueble pendiente desde la vista isométrica de Tienda', async () => {
+    db.muebleSinPlano = true;
+    db.planoDisponible = true;
+    await montar();
+    await pulsar('Lista de muebles');
+    await pulsar('Abrir Pared izquierda');
+    await pulsar('Ubicar en el plano');
+    const editor = document.querySelector('dialog[aria-label="Editar plano"][open]');
+    expect(editor.textContent).toContain('Mueble A');
+    await pulsar(boton('Buscar espacio libre', editor));
+    await pulsar(boton('Guardar plano', editor));
+    expect(llamadas('gemelo_iso_guardar')[0].args).toMatchObject({
+      p_zona_id: 90, p_revision: 0,
+      p_muebles: expect.arrayContaining([expect.objectContaining({ id: 10, off: false, type: 'pared' })]),
+    });
+    expect(llamadas('tienda_mueble_plano')).toHaveLength(0);
+  });
+
+  it('ubica un mueble pendiente en el plano histórico desde la distribución histórica', async () => {
+    db.muebleSinPlano = true;
+    await montar();
+    await pulsar('Modo edición');
+    const editor = document.querySelector('dialog[aria-label="Editar plano"][open]');
+    await pulsar(boton('Administrar estructura', editor));
+    await pulsar('Distribución histórica (%)');
+    await pulsar('Ubicar Pared izquierda en la distribución histórica');
+    expect(llamadas('tienda_mueble_plano')[0].args).toMatchObject({
+      p_mueble_id: 10,
+      p_plano: { x: expect.any(Number), y: expect.any(Number), w: expect.any(Number), h: expect.any(Number) },
+    });
+    expect(llamadas('gemelo_iso_guardar')).toHaveLength(0);
   });
 
   it('Modo edición abre las propiedades del mueble visible en el isométrico', async () => {
