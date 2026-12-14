@@ -26,7 +26,7 @@ import SelectorSucursal, { TiendaEnCelular } from "./gemelo/tienda/SelectorSucur
 import { guardarSucursalGemelo, leerSucursalGemelo } from "./lib/tienda";
 import { useUsuarioActual } from "./lib/useAuth";
 import {
-  abreviaturaUnidad, atrasadasDe, buscarRanura, cantidad, completo, conUnidad, leerCodigo, marcasPedido, nombreDocumento,
+  abreviaturaUnidad, atrasadasDe, buscarRanura, cantidad, completo, conUnidad, enfocarRanura, leerCodigo, marcasPedido, nombreDocumento,
   plural, ranurasDe, rpc,
 } from "./lib/gemelo";
 import "./gemelo.css";
@@ -523,7 +523,12 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector, fullscreen }) {
   const ventanaVisible = ventana && hallado && !enMovimiento && ventana.ubicacionId === seleccion.ubicacionId
     && ventana.productoId === seleccion.productoId && (ventana.productoId == null || caja) ? ventana : null;
   const cerrarVentana = () => setVentana(null);
-  const cerrarSeleccion = () => { setVentana(null); setSeleccion(null); setCajon(false); };
+  const cerrarSeleccion = () => {
+    enfocarRanura(seleccion?.ubicacionId);
+    setVentana(null);
+    setSeleccion(null);
+    setCajon(false);
+  };
   const imprimirRanura = () => {
     cerrarVentana();
     setEtiquetas({ muebleId: hallado.mueble.id, ubicacionId: hallado.ranura.ubicacion_id });
@@ -707,7 +712,7 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector, fullscreen }) {
         <aside className="gemelo-cajon" aria-label="Detalle">
           <div className="sticky top-0 z-10 -mx-4 -mt-4 mb-4 flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-2">
             <Rotulo>Panel</Rotulo>
-            <Boton onClick={() => setCajon(false)}><X size={15} aria-hidden="true" />Cerrar panel</Boton>
+            <Boton onClick={() => { enfocarRanura(seleccion?.ubicacionId); setCajon(false); }}><X size={15} aria-hidden="true" />Cerrar panel</Boton>
           </div>
           {detalle}
         </aside>

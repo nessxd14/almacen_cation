@@ -159,7 +159,8 @@ function Unit({m,store,layer,hover,focus,go,top,editor,index}){
   const [tx,ty]=top?[x,y]:point(x,y,0)
   const [mx,my]=top?[w/2,d/2]:point(w/2,d/2,m.h*.4+24)
   return <g transform={`translate(${tx} ${ty})`} className={'rack'+(selected?' selected':'')+(focus?(selected?' is-hallado':' is-atenuado'):'')}
-    style={{'--order':Math.min(index,7)}} opacity={faded?.32:1} role="button" tabIndex={0} data-id={m.id} aria-label={editor ? 'Editar mueble '+m.id : 'Abrir '+(store ? m.name : 'mueble '+m.id)}
+    style={{'--order':Math.min(index,7)}} opacity={faded?.32:1} role="button" tabIndex={0} data-id={m.id} data-gd-mueble={m.dbId}
+    aria-label={editor ? 'Editar mueble '+m.id : 'Abrir '+(store ? m.name : 'mueble '+m.id)}
     onClick={e=>{if(!editor)go(m,e.currentTarget)}} onKeyDown={e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();go(m,e.currentTarget)}}}>
     <title>{m.id} · {models[m.type][0]} · {m.name} · {m.cells.length} ranuras</title>
     {top?<><rect x="1" y="1" width={w-2} height={d-2} rx="3" fill={selected?'#97c1ff':'#b6cfea'} stroke="#406690"/>

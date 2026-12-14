@@ -5,6 +5,7 @@ El plano isométrico es la entrada principal de Gemelo digital en Almacén y Tie
 ## Vistas y flujos
 
 - El plano abre la ficha actual por ID de mueble. Las operaciones de cajas, conteo, reposición, QR, caras y estructura se abren desde el espacio de trabajo nuevo mediante los contratos existentes. Por defecto se utiliza un solo panel de detalle. La ventana rápida sigue disponible como opción.
+- Al salir del frente de un mueble, el foco vuelve a su figura en el plano o a su entrada en la lista. Al cerrar el detalle de un producto o una ranura, el foco vuelve a la posición correspondiente del mueble.
 - El dibujo resume el contenido. Una ranura con más de cuatro productos muestra tres y el número de restantes. Al abrir un producto de la lista, puedes volver a la misma ranura y el foco regresa a su fila. En Tienda cada fila muestra el total de ese producto en toda la tienda y su unidad base.
 - En el frente del mueble, la búsqueda o el pedido da prioridad a sus referencias incluso cuando la ranura muestra «+N». En Tienda se muestran las miniaturas disponibles y un icono cuando falta la foto. El plano isométrico usa los niveles y ranuras de ambas caras para dibujar los muebles de estantes con dos lados.
 - **Escanear** permite usar la cámara o introducir un código de la etiqueta. Si el código de ranura se repite entre almacenes, se elige la zona antes de abrirla. Puedes imprimir el QR de la ranura desde su lista o desde el producto seleccionado. El QR de la ficha de producto en Almacén está rotulado por separado.

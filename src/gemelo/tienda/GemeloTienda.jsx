@@ -17,7 +17,7 @@ import Cabecera from "../isometrico/Cabecera";
 import Ocupacion from "../isometrico/Ocupacion";
 import { supabase } from "../../supabaseClient";
 import { useUsuarioActual } from "../../lib/useAuth";
-import { cantidad, conSigno, leerCodigo, plural } from "../../lib/gemelo";
+import { cantidad, conSigno, enfocarRanura, leerCodigo, plural } from "../../lib/gemelo";
 import EnTienda from "../../EnTienda";
 import AsignacionesTienda from "./AsignacionesTienda";
 import ParaContarHoyTienda from "./ParaContarHoyTienda";
@@ -339,6 +339,7 @@ export default function GemeloTienda({ tablet, compactoInicial = false, selector
     && ventana.productoId === seleccion.productoId && ranuraSel ? ranuraSel : null;
   const cerrarVentana = () => setVentana(null);
   const cerrarSeleccion = () => { setVentana(null); setSeleccion(null); setCajon(false); };
+  const cerrarDetalle = () => { enfocarRanura(seleccion?.ranuraId); cerrarSeleccion(); };
   const imprimirRanura = () => {
     cerrarVentana();
     setEtiquetas({ muebleId: ranuraSel.mueble.id, ranuraId: ranuraSel.id });
@@ -350,7 +351,7 @@ export default function GemeloTienda({ tablet, compactoInicial = false, selector
       permisos={permisos} ocupado={ocupado} desdeLista={seleccion.desdeLista} onVolverRanura={() => {
         cerrarVentana();
         setSeleccion({ ranuraId: ranuraSel.id, productoId: null, enfocarProducto: productoSel.id });
-      }} onCerrar={cerrarSeleccion} onIr={irA}
+      }} onCerrar={cerrarDetalle} onIr={irA}
       onMarcar={() => marcar()} onRepuesto={repuesto} onMover={empezarMover} onQuitar={quitar}
       onReponer={() => abrirDialogo({ tipo: "reponer", producto: productoSel })}
       onContar={() => {
@@ -362,7 +363,7 @@ export default function GemeloTienda({ tablet, compactoInicial = false, selector
       }}
       onContarTotal={() => abrirDialogo({ tipo: "conteo", producto: productoSel })} onEtiqueta={imprimirRanura} />
   ) : ranuraSel ? (
-    <PanelRanuraTienda ranura={ranuraSel} permisos={permisos} ocupado={ocupado} onCerrar={cerrarSeleccion}
+    <PanelRanuraTienda ranura={ranuraSel} permisos={permisos} ocupado={ocupado} onCerrar={cerrarDetalle}
       enfocarProducto={seleccion.enfocarProducto}
       onProducto={(p) => {
         cerrarVentana();
@@ -528,7 +529,7 @@ export default function GemeloTienda({ tablet, compactoInicial = false, selector
         <aside className="gemelo-cajon" aria-label="Detalle">
           <div className="sticky top-0 z-10 -mx-4 -mt-4 mb-4 flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-2">
             <Rotulo>Panel</Rotulo>
-            <Boton onClick={() => setCajon(false)}><X size={15} aria-hidden="true" />Cerrar panel</Boton>
+            <Boton onClick={() => { enfocarRanura(seleccion?.ranuraId); setCajon(false); }}><X size={15} aria-hidden="true" />Cerrar panel</Boton>
           </div>
           {detalle}
         </aside>

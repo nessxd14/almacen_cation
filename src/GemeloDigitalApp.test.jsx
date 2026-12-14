@@ -128,6 +128,8 @@ describe('Gemelo digital', () => {
     await pulsar(volver);
     expect(document.activeElement).toBe(fila('RESMA CARTA'));
     expect(fila('CUADERNO')).toBeTruthy();
+    await pulsar(boton('Cerrar detalle', detalle));
+    expect(document.activeElement).toBe(boton('Ranura A-0-1'));
   });
 
   it('distingue una ranura escrita repetida y conserva su QR al imprimir desde una caja', async () => {
@@ -235,6 +237,17 @@ describe('Gemelo digital', () => {
     await pulsar('Abrir mueble A');
     await pulsar('Volver a la vista general');
     expect(contenedor.textContent).toContain('Almacén GARAJE');
+  });
+
+  it('recupera el foco en el mueble de la lista al volver del frente', async () => {
+    await montar();
+    await pulsar('Lista de muebles');
+    await pulsar('Abrir mueble A');
+    const volver = boton('Volver a la vista general');
+    expect(document.activeElement).toBe(volver);
+    await pulsar(volver);
+    expect(document.activeElement).toBe(boton('Abrir mueble A'));
+    expect(contenedor.querySelector('.gd-lista')).toBeTruthy();
   });
 
   it('conserva la pantalla completa del navegador al cambiar de almacén y de modo', async () => {

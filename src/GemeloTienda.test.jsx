@@ -282,6 +282,8 @@ describe('Gemelo de la Tienda', () => {
     await pulsar(volver);
     expect(panel().textContent).toContain('Saldo total en tienda por producto');
     expect(document.activeElement).toBe(fila());
+    await pulsar(boton('Cerrar panel', panel()));
+    expect(document.activeElement).toBe(boton('Ranura A-0-1'));
   });
 
   it('abre la segunda cara desde el código escrito y conserva su etiqueta al elegir un producto', async () => {

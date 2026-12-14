@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Box, Grid2x2, Layers, List, SlidersHorizontal, ChevronDown, ArrowLeft, Info } from "lucide-react";
 import CatalogDialog from "../../CatalogDialog";
 import { supabase } from "../../supabaseClient";
@@ -21,10 +21,28 @@ export default function Visor({ zona, nombre, muebles, tienda = false, puedeEdit
   const [verLista, setVerLista] = useState(false);
   const [planta, verPlanta] = useState(false);
   const [intento, reintentar] = useState(0);
+  const seccion = useRef(null);
+  const botonVolver = useRef(null);
+  const botonLista = useRef(null);
+  const focoPendiente = useRef(null);
   const capa = filtro.antiguedad ? "age" : filtro.huecos || filtro.soloDesfases ? "alert" : "normal";
   const plano = useMemo(() => estado && armarPlano(muebles, estado, tienda), [muebles, estado, tienda]);
   const puedeDibujar = puedeEditar && estado && !estado.pendiente;
   const edicionAbierta = puedeEditar && (edicionManual || iniciarEdicion);
+  const muebleId = mueble?.id;
+
+  useLayoutEffect(() => {
+    const destino = focoPendiente.current;
+    if (destino == null) return;
+    focoPendiente.current = null;
+    if (muebleId != null) {
+      botonVolver.current?.focus();
+      return;
+    }
+    const id = CSS.escape(String(destino));
+    const origen = seccion.current?.querySelector(`[data-gd-mueble="${id}"]`) ?? botonLista.current;
+    origen?.focus?.();
+  }, [muebleId]);
 
   useEffect(() => {
     let vigente = true;
@@ -102,7 +120,18 @@ export default function Visor({ zona, nombre, muebles, tienda = false, puedeEdit
   const foco = filtrando ? filas.filter(f => f.hallado).map(f => f.m.letra) : null;
   const figuras = new Map(plano?.items.map(mueble => [mueble.dbId, mueble]));
   const sueltos = plano?.items.filter(m => m.off) ?? [];
-  const abrir = (item, el) => abrirMueble(item.dbId, el);
+  function entrar(id, el) {
+    if (id === muebleId) botonVolver.current?.focus();
+    else focoPendiente.current = id;
+    abrirMueble(id, el);
+  }
+
+  function regresar() {
+    focoPendiente.current = muebleId;
+    volver();
+  }
+
+  const abrir = (item, el) => entrar(item.dbId, el);
   const lista = <div className="gd-lista">
     {filas.map(({m, ranuras, hallado}) => {
       const figura = figuras.get(m.id);
@@ -111,9 +140,10 @@ export default function Visor({ zona, nombre, muebles, tienda = false, puedeEdit
       const modelo = models[figura?.type]?.[0] ?? (tienda ? nombreTipoMueble(m.tipo) : "Rack industrial");
       return (
       <button key={m.id} type="button" aria-label={"Abrir " + (tienda && m.nombre || "mueble " + m.letra)}
+        data-gd-mueble={m.id}
         aria-current={m.id === mueble?.id ? "page" : undefined}
         className={filtrando ? hallado ? "is-hallado" : "is-atenuado" : ""}
-        onClick={e => abrirMueble(m.id, e.currentTarget)}>
+        onClick={e => entrar(m.id, e.currentTarget)}>
         <b>{m.letra}</b><span>{m.nombre || "Mueble " + m.letra}
           <small>{modelo}{figura?.off && " · Sin colocar"}</small>
         </span>
@@ -134,9 +164,9 @@ export default function Visor({ zona, nombre, muebles, tienda = false, puedeEdit
   </div>;
 
   return <>
-    <section className="gd-plano gemelo-plano" aria-label={tienda ? "Plano de tienda" : "Almacén " + nombre}>
+    <section ref={seccion} className="gd-plano gemelo-plano" aria-label={tienda ? "Plano de tienda" : "Almacén " + nombre}>
       <div className="gd-herramientas">
-        {mueble && <button type="button" className="gd-volver" onClick={volver}
+        {mueble && <button ref={botonVolver} type="button" className="gd-volver" onClick={regresar}
           aria-label={tienda ? "Volver al plano" : "Volver a la vista general"}>
           <ArrowLeft size={18} />Mueble {mueble.letra}
         </button>}
@@ -154,7 +184,7 @@ export default function Visor({ zona, nombre, muebles, tienda = false, puedeEdit
             {planta ? <Grid2x2 size={18}/> : <Box size={18}/>}
           </button>}
           {mueble ? <Menu clase="gd-muebles" etiqueta="Cambiar de mueble" titulo={<List size={18}/>}>{lista}</Menu>
-            : <button type="button" aria-label={verLista ? "Mostrar plano" : "Lista de muebles"}
+            : <button ref={botonLista} type="button" aria-label={verLista ? "Mostrar plano" : "Lista de muebles"}
                 aria-pressed={verLista} onClick={() => setVerLista(!verLista)}>{verLista ? <Box size={18}/> : <List size={18}/>}</button>}
           {fullscreen}
         </div>
@@ -167,7 +197,7 @@ export default function Visor({ zona, nombre, muebles, tienda = false, puedeEdit
             <button type="button" onClick={() => reintentar(n => n + 1)}>Reintentar</button>
           </div>}
           {!!sueltos.length && <div className="gd-sueltos">Sin colocar
-            {sueltos.map(m => <button key={m.dbId} type="button" onClick={e => abrir(m, e.currentTarget)}>{m.id} · {m.name}</button>)}
+            {sueltos.map(m => <button key={m.dbId} type="button" data-gd-mueble={m.dbId} onClick={e => abrir(m, e.currentTarget)}>{m.id} · {m.name}</button>)}
             <button type="button" onClick={() => setVerLista(true)}>Ver lista</button>
             {puedeDibujar && <button type="button" onClick={() => abrirEditor(sueltos[0].id)}>Reubicar</button>}
           </div>}

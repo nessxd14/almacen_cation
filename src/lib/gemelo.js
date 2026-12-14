@@ -145,6 +145,13 @@ export function buscarRanura(zona, ubicacionId) {
   return null;
 }
 
+export function enfocarRanura(id) {
+  if (id == null) return;
+  const ranura = document.querySelector(`[data-ranura-gemelo="${CSS.escape(String(id))}"]`);
+  const destino = ranura?.querySelector("button.is-seleccionada") ?? ranura?.querySelector(".gemelo-hueco");
+  destino?.focus();
+}
+
 const normalizar = (texto) => String(texto || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 // null = sin filtro; true = resaltar; false = atenuar.
