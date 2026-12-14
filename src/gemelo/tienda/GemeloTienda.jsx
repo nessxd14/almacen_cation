@@ -321,18 +321,25 @@ export default function GemeloTienda({ tablet, selector, onCelular }) {
   const ventanaRanura = ventana && !moviendo && !dialogo && !confirmacion && seleccion && ventana.ranuraId === seleccion.ranuraId
     && ventana.productoId === seleccion.productoId && ranuraSel ? ranuraSel : null;
   const cerrarVentana = () => setVentana(null);
-  const cerrarSeleccion = () => { setSeleccion(null); setCajon(false); };
+  const cerrarSeleccion = () => { setVentana(null); setSeleccion(null); setCajon(false); };
   const rotuloCajon = productoSel ? "Ver producto" : ranuraSel ? "Ver ranura" : "Para reponer";
 
   const detalle = productoSel ? (
     <PanelProducto key={`${ranuraSel.id}:${productoSel.id}`} producto={productoSel} ranura={ranuraSel} lugares={lugaresSel}
-      permisos={permisos} ocupado={ocupado} onCerrar={cerrarSeleccion} onIr={irA}
+      permisos={permisos} ocupado={ocupado} desdeLista={seleccion.desdeLista} onVolverRanura={() => {
+        cerrarVentana();
+        setSeleccion({ ranuraId: ranuraSel.id, productoId: null, enfocarProducto: productoSel.id });
+      }} onCerrar={cerrarSeleccion} onIr={irA}
       onMarcar={() => marcar()} onRepuesto={repuesto} onMover={empezarMover} onQuitar={quitar}
       onReponer={() => abrirDialogo({ tipo: "reponer", producto: productoSel })}
       onContar={() => abrirDialogo({ tipo: "conteo", producto: productoSel })} />
   ) : ranuraSel ? (
     <PanelRanuraTienda ranura={ranuraSel} permisos={permisos} ocupado={ocupado} onCerrar={cerrarSeleccion}
-      onProducto={(r, p) => setSeleccion({ ranuraId: r.id, productoId: p.id })}
+      enfocarProducto={seleccion.enfocarProducto}
+      onProducto={(p) => {
+        cerrarVentana();
+        setSeleccion({ ranuraId: ranuraSel.id, productoId: p.id, desdeLista: true });
+      }}
       onExhibir={() => abrirDialogo({ tipo: "exhibir", ranura: ranuraSel })}
       onEtiqueta={() => setEtiquetas({ muebleId: ranuraSel.mueble.id, ranuraId: ranuraSel.id })}
       onBloquear={(motivo) => ejecutar("tienda_ranura_bloquear", { p_ranura_id: ranuraSel.id, p_motivo: motivo }, `Ranura bloqueada · ${motivo}`)}

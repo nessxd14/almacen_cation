@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Maximize2, QrCode, X } from "lucide-react";
+import { ArrowLeft, Maximize2, QrCode, X } from "lucide-react";
 import QRCode from "qrcode";
 import { Boton, Dato, Rotulo } from "./ui";
 import Ocupacion from "./isometrico/Ocupacion";
@@ -82,7 +82,7 @@ export function ResumenMueble({ mueble }) {
 }
 
 export function PanelRanura({
-  ranura, version, puedeOperar, esAdmin, ocupado, onCaja, onAgregar, onBloquear, onDesbloquear, onEtiqueta, onCerrar,
+  ranura, version, puedeOperar, esAdmin, ocupado, enfocarProducto, onCaja, onAgregar, onBloquear, onDesbloquear, onEtiqueta, onCerrar,
 }) {
   const bloqueo = ranura.bloqueo_motivo;
   return (
@@ -106,7 +106,7 @@ export function PanelRanura({
       )}
       <div className="flex flex-col gap-1.5">
         {ranura.cajas.map((caja) => (
-          <button key={caja.producto_id} type="button" onClick={() => onCaja(ranura, caja)}
+          <button key={caja.producto_id} type="button" autoFocus={enfocarProducto === caja.producto_id} onClick={() => onCaja(caja)}
             className="flex min-h-12 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-left">
             <span className={`w-1.5 self-stretch rounded ${caja.tipo === "libro" ? "bg-violet-600" : "bg-blue-600"}`} />
             <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-[13px] font-medium">
@@ -210,7 +210,7 @@ function Conteo({ caja, ocupado, onContar }) {
 
 export function PanelCaja({
   zona, mueble, ranura, caja, sucursalId, version, puedeOperar, ocupado,
-  onCerrar, onFicha, onTamano, onContar, onMover, onQuitar, onIr, onPrincipal,
+  desdeLista, onVolverRanura, onCerrar, onFicha, onTamano, onContar, onMover, onQuitar, onIr, onPrincipal,
 }) {
   const [lugares, setLugares] = useState({ productoId: null, filas: [] });
   useEffect(() => {
@@ -228,6 +228,7 @@ export function PanelCaja({
   return (
     <div className="gemelo-aparecer flex flex-col gap-4">
       <Cerrar titulo="Caja seleccionada" onCerrar={onCerrar} />
+      <Boton autoFocus={desdeLista} onClick={onVolverRanura}><ArrowLeft size={15} aria-hidden="true" />Volver a la ranura {ranura.codigo}</Boton>
       <div className="flex items-center gap-3.5">
         <span className="gemelo-carton h-14 w-[72px]">
           <span className={`gemelo-etiqueta ${caja.tipo === "libro" ? "is-libro" : ""}`}>

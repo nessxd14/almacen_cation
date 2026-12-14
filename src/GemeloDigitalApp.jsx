@@ -497,6 +497,7 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector }) {
   const ventanaVisible = ventana && hallado && !enMovimiento && ventana.ubicacionId === seleccion.ubicacionId
     && ventana.productoId === seleccion.productoId && (ventana.productoId == null || caja) ? ventana : null;
   const cerrarVentana = () => setVentana(null);
+  const cerrarSeleccion = () => { setVentana(null); setSeleccion(null); setCajon(false); };
   const porUbicar = avance?.cajas_por_ubicar ?? resumen.por_ubicar.cajas;
   const rotuloCajon = pedido ? `Ver ${nombreDocumento(pedido)}` : mueble ? "Resumen del mueble" : `Resumen de ${zonaLista?.codigo ?? "almacén"}`;
 
@@ -506,7 +507,10 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector }) {
       {caja ? (
         <PanelCaja key={`${seleccion.ubicacionId}:${caja.producto_id}`} zona={zonaLista} mueble={hallado.mueble} ranura={hallado.ranura}
           caja={caja} sucursalId={resumen.sucursal_id} version={version} puedeOperar={puedeOperar} ocupado={ocupado}
-          onCerrar={() => { setSeleccion(null); setCajon(false); }} onIr={irA}
+          desdeLista={seleccion.desdeLista} onVolverRanura={() => {
+            cerrarVentana();
+            seleccionar({ ubicacionId: seleccion.ubicacionId, productoId: null, enfocarProducto: caja.producto_id });
+          }} onCerrar={cerrarSeleccion} onIr={irA}
           onFicha={() => setFicha({ productoId: caja.producto_id, ubicacionId: hallado.ranura.ubicacion_id })}
           onTamano={(tamano) => ejecutar("producto_tamano_caja", { p_producto_id: caja.producto_id, p_tamano: tamano })}
           onPrincipal={() => ejecutar("gemelo_marcar_principal",
@@ -514,7 +518,12 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector }) {
           onContar={contar} onQuitar={quitar} onMover={empezarMover} />
       ) : hallado ? (
         <PanelRanura ranura={hallado.ranura} version={version} puedeOperar={puedeOperar} esAdmin={esAdmin} ocupado={ocupado}
-          onCaja={tocarCaja} onCerrar={() => { setSeleccion(null); setCajon(false); }}
+          enfocarProducto={seleccion.enfocarProducto} onCerrar={cerrarSeleccion}
+          onCaja={(c) => {
+            if (colocando) { tocarRanura(hallado.ranura); return; }
+            cerrarVentana();
+            seleccionar({ ubicacionId: seleccion.ubicacionId, productoId: c.producto_id, desdeLista: true });
+          }}
           onBloquear={bloquear} onDesbloquear={desbloquear}
           onEtiqueta={(r) => setEtiquetas({ muebleId: hallado.mueble.id, ubicacionId: r.ubicacion_id })}
           onAgregar={(r) => setDialogoColocar({ destino: { ubicacionId: r.ubicacion_id, etiqueta: completo(zonaLista.codigo, r.codigo) } })} />

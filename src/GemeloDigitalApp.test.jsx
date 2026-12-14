@@ -108,6 +108,20 @@ describe('Gemelo digital', () => {
     expect(cajaDe('CUADERNO').querySelector('.gemelo-numero').textContent).toBe('0');
   });
 
+  it('vuelve de una caja a la lista de su ranura y recupera el foco en la caja', async () => {
+    await montar();
+    await pulsar('Abrir mueble A');
+    await pulsar('Ranura A-0-1');
+    const detalle = contenedor.querySelector('aside[aria-label="Detalle"]');
+    const fila = (nombre) => [...detalle.querySelectorAll('button')].find(b => b.textContent.includes(nombre));
+    await pulsar(fila('RESMA CARTA'));
+    const volver = boton('Volver a la ranura A-0-1', detalle);
+    expect(document.activeElement).toBe(volver);
+    await pulsar(volver);
+    expect(document.activeElement).toBe(fila('RESMA CARTA'));
+    expect(fila('CUADERNO')).toBeTruthy();
+  });
+
   it('cambia entre «Conteo correcto» y «Ajustar al conteo»; el ajuste lleva lo contado', async () => {
     await montar('almacenero');
     await abrirResma();

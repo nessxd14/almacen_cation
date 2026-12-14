@@ -13,7 +13,7 @@ const producto = (id, nombre, extra = {}) => ({
 const resma = (extra) => producto(1, 'RESMA CARTA', {
   stock_tienda: 34, minimo: 40, stock_almacen: 65, en_camino: { numero: 'TR-0007', cantidad: 15, solicitud_id: 7 }, ...extra,
 });
-const colores = producto(3, 'COLORES 12', { stock_tienda: 12, minimo: 4, ultimo_conteo_en: new Date().toISOString() });
+const colores = producto(3, 'COLORES 12', { unidad_base: 'paquete', stock_tienda: 12, minimo: 4, ultimo_conteo_en: new Date().toISOString() });
 const libro = producto(4, 'LIBRO LECTURA', { tipo: 'libro', stock_tienda: 0, minimo: 2, stock_almacen: 8 });
 const ranura = (id, n, codigo, productos, extra = {}) => ({ id, ranura: n, codigo, bloqueo_motivo: null, bloqueo_por: null, bloqueo_en: null, productos, ...extra });
 
@@ -257,6 +257,20 @@ describe('Gemelo de la Tienda', () => {
     expect(enC.classList.contains('is-hueco')).toBe(true);
     expect(enC.textContent).toContain('Se acaba');
     expect(boton('Ranura C2-2-3')).toBeTruthy();
+  });
+
+  it('recupera la lista de la ranura con el saldo de tienda y su unidad base', async () => {
+    await montar();
+    await pulsar('Abrir Pared izquierda');
+    await pulsar('Ranura A-0-1');
+    const fila = () => [...panel().querySelectorAll('button')].find(b => b.textContent.includes('COLORES 12'));
+    expect(fila().textContent).toContain('12 paq');
+    await pulsar(fila());
+    const volver = boton('Volver a la ranura A-0-1', panel());
+    expect(document.activeElement).toBe(volver);
+    await pulsar(volver);
+    expect(panel().textContent).toContain('Saldo total en tienda por producto');
+    expect(document.activeElement).toBe(fila());
   });
 
   it('al abrir un mueble el zoom sale desde su bloque del plano', async () => {
