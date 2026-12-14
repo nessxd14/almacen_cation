@@ -186,7 +186,7 @@ it("crea un mueble del catálogo con sus ranuras y pide recargar el inventario d
   await pulsar("Continuar con muebles");
   await pulsar("Nuevo mueble");
   await pulsar("Vitrina");
-  await pulsar("Reducir Ranuras por nivel");
+  await pulsar("Reducir Nivel 3");
   await pulsar("Guardar plano");
   const [, args] = supabase.rpc.mock.lastCall;
   expect(args.p_muebles).toEqual([]);
@@ -194,8 +194,36 @@ it("crea un mueble del catálogo con sus ranuras y pide recargar el inventario d
     origen: null, nombre: "Vitrina",
     figura: { type: "vitrina", x: 0, y: 0, off: false },
   });
-  expect(args.p_altas[0].ranuras).toHaveLength(12);
+  expect(args.p_altas[0].ranuras).toHaveLength(15);
+  expect(args.p_altas[0].ranuras.filter(([, nivel]) => nivel === 3))
+    .toEqual([[1, 3, 1], [1, 3, 2], [1, 3, 3]]);
   expect(recargarMuebles).toHaveBeenCalledOnce();
+});
+
+it("configura distintos niveles y ranuras por cara para una góndola nueva", async () => {
+  supabase.rpc.mockResolvedValueOnce({ data: vacio }).mockResolvedValueOnce({
+    data: { revision: 1, superficie: { w: 24, d: 20, tiles: {} }, muebles: [] },
+  });
+  await act(async () => root.render(<Visor zona={9} nombre="Tienda" tienda muebles={[]} puedeEditar abrirMueble={vi.fn()} />));
+  await pulsar("Editar plano");
+  await pulsar("Continuar con muebles");
+  await pulsar("Nuevo mueble");
+  await pulsar("Góndola");
+  await pulsar("Reducir Piso");
+  await pulsar("Cara 2");
+  await pulsar("Reducir Niveles");
+  await pulsar("Aumentar Piso");
+  await pulsar("Guardar plano");
+  const [rpc, args] = supabase.rpc.mock.lastCall;
+  expect(rpc).toBe("gemelo_iso_guardar_estructura");
+  const alta = args.p_altas[0];
+  expect(alta.figura.type).toBe("gondola");
+  expect(alta.ranuras.filter(([cara, nivel]) => cara === 1 && nivel === 0))
+    .toEqual([[1, 0, 1], [1, 0, 2], [1, 0, 3]]);
+  expect(alta.ranuras).toContainEqual([1, 3, 4]);
+  expect(alta.ranuras).not.toContainEqual([2, 3, 1]);
+  expect(alta.ranuras.filter(([cara, nivel]) => cara === 2 && nivel === 0))
+    .toEqual([[2, 0, 1], [2, 0, 2], [2, 0, 3], [2, 0, 4], [2, 0, 5]]);
 });
 
 it("agrega niveles o ranuras sin incluir cajas en la edición estructural", async () => {

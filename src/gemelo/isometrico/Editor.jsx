@@ -62,24 +62,18 @@ export default function Editor({plano,store,save,exit,onDirty,fullscreen,muebleI
   function agregarBorrador(tipo, original) {
     const id = "N" + (++consecutivo.current);
     const [nombre, w, d, h] = models[tipo];
-    const estructura = original ? null : { caras: store && tipo === "gondola" ? 2 : 1, niveles: 4, ranuras: 4 };
-    const cells = celdasVacias(id, original?.cells ?? posiciones(estructura.caras, estructura.niveles, estructura.ranuras));
+    const caras = original?.caras ?? (store && tipo === "gondola" ? 2 : 1);
+    const cells = celdasVacias(id, original?.cells ?? posiciones(caras, 4, 4));
     const nuevo = {
       id, type: tipo, w: original?.w ?? w, d: original?.d ?? d, h: original?.h ?? h,
       name: original ? (original.name.slice(0, 92) + " · copia") : nombre,
-      turn: original?.turn ?? false, x: 0, y: 0, cells, estructura,
+      turn: original?.turn ?? false, x: 0, y: 0, cells, caras,
       origen: original?.dbId ?? original?.origen ?? null,
       nota1: original?.nota1 ?? null, nota2: original?.nota2 ?? null,
     };
     Object.assign(nuevo, vacant(nuevo, s, items));
     commit({ s, items: [...items, nuevo] });
     choose(nuevo);
-  }
-  function cambiarEstructura(cambios) {
-    const estructura = { ...m.estructura, ...cambios };
-    const { caras, niveles, ranuras } = estructura;
-    patch({ estructura, cells: celdasVacias(m.id, posiciones(caras, niveles, ranuras)),
-      ...(store && caras === 1 ? { nota2: null, orientacionesEditadas: { ...m.orientacionesEditadas, nota2: null } } : {}) });
   }
   function editarCaras(caras) {
     if (m.cells.some(tieneContenido)) {
@@ -88,7 +82,18 @@ export default function Editor({plano,store,save,exit,onDirty,fullscreen,muebleI
     }
     const cells = caras === 1 ? m.cells.filter(c => c.face === 1)
       : [...m.cells, ...celdasVacias(m.id, m.cells.map(c => ({ ...c, face: 2 })))];
-    patch({ caras, cells, nota2: caras === 1 ? null : m.nota2 });
+    if (caras === 2) {
+      patch({ caras, cells });
+    } else {
+      patch({ caras, cells, nota2: null,
+        ...(m.dbId == null && { orientacionesEditadas: { ...m.orientacionesEditadas, nota2: null } }) });
+    }
+  }
+  function orientar(n, valor) {
+    const campo = "nota" + n;
+    patch(m.dbId != null ? { [campo]: valor } : {
+      [campo]: valor, orientacionesEditadas: { ...m.orientacionesEditadas, [campo]: valor },
+    });
   }
   function ajustarNivel(cantidad) {
     const [superior] = nivelesCara;
@@ -253,7 +258,20 @@ export default function Editor({plano,store,save,exit,onDirty,fullscreen,muebleI
               <Trash2/>Eliminar mueble vacío
             </button>
             {m.cells.some(c => c.p || c.bloqueada) && <small>Para eliminarlo, primero vacía y desbloquea sus ranuras.</small>}
-            <h3>Estructura</h3>
+          </> : <>
+            <label>Nombre<input value={m.name} maxLength={100} onChange={e => patch({ name: e.target.value })}/></label>
+            <small>{m.origen ? "Copia sin productos ni bloqueos. Conserva las ranuras y caras del original." : "Mueble nuevo. Se crea al guardar el plano."}</small>
+            {store && m.origen && Array.from({ length: m.caras }, (_, i) => i + 1).map(n => <label key={n}>
+              Orientación de la cara {n}
+              <input maxLength={100} value={m["nota" + n] ?? ""} placeholder={n === 1 ? "Hacia la entrada" : "Hacia la pared"}
+                onChange={e => orientar(n, e.target.value)}/>
+            </label>)}
+            <button className="btn" onClick={() => { commit({ s, items: items.filter(i => i.id !== m.id) }); choose(null); }}>
+              <Trash2/>Quitar del borrador
+            </button>
+          </>}
+          {!m.origen && <>
+            <h3>Niveles y ranuras</h3>
             {store && <>
               <Step label="Caras" v={m.caras} max={2} on={editarCaras}/>
               {m.caras === 2 && <div className="segments row">{[1, 2].map(n =>
@@ -261,7 +279,7 @@ export default function Editor({plano,store,save,exit,onDirty,fullscreen,muebleI
                   onClick={() => elegirCara(n)}>Cara {n}</button>)}</div>}
               <label>Orientación de la cara {cara}<input maxLength={100} value={m["nota" + cara] ?? ""}
                 placeholder={cara === 1 ? "Hacia la entrada" : "Hacia la pared"}
-                onChange={e => patch({ ["nota" + cara]: e.target.value })}/></label>
+                onChange={e => orientar(cara, e.target.value)}/></label>
             </>}
             <Step label="Niveles" v={nivelesCara.length} max={nivelesCara[0] === 9 ? nivelesCara.length : 10}
               on={ajustarNivel}/>
@@ -271,26 +289,7 @@ export default function Editor({plano,store,save,exit,onDirty,fullscreen,muebleI
               return <Step key={nivel} label={nivel ? "Nivel " + nivel : "Piso"}
                 v={fila.length} max={max} on={cantidad => ajustarRanura(nivel, cantidad)}/>;
             })}
-            <small>Las ranuras que conservas mantienen sus productos y su código. Cambiar las caras de Tienda cambia los códigos.</small>
-          </> : <>
-            <label>Nombre<input value={m.name} maxLength={100} onChange={e => patch({ name: e.target.value })}/></label>
-            <small>{m.origen ? "Copia sin productos ni bloqueos. Conserva las ranuras y caras del original." : "Mueble nuevo. Se crea al guardar el plano."}</small>
-            {m.estructura && <>
-              {store && <Step label="Caras" v={m.estructura.caras} max={2} on={caras => cambiarEstructura({ caras })}/>}
-              <Step label="Niveles por cara" v={m.estructura.niveles} max={10} on={niveles => cambiarEstructura({ niveles })}/>
-              <Step label="Ranuras por nivel" v={m.estructura.ranuras} on={ranuras => cambiarEstructura({ ranuras })}/>
-            </>}
-            {store && (m.cells.some(c => c.face === 2) ? [1, 2] : [1]).map(n => {
-              const campo = "nota" + n;
-              return <label key={n}>Orientación de la cara {n}
-                <input maxLength={100} value={m[campo] ?? ""} placeholder={n === 1 ? "Hacia la entrada" : "Hacia la pared"}
-                  onChange={e => patch({ [campo]: e.target.value,
-                    orientacionesEditadas: { ...m.orientacionesEditadas, [campo]: e.target.value } })}/>
-              </label>;
-            })}
-            <button className="btn" onClick={() => { commit({ s, items: items.filter(i => i.id !== m.id) }); choose(null); }}>
-              <Trash2/>Quitar del borrador
-            </button>
+            {m.dbId != null && <small>Las ranuras que conservas mantienen sus productos y su código. Cambiar las caras de Tienda cambia los códigos.</small>}
           </>}
           <label>Modelo<select value={m.type} onChange={e=>patch({type:e.target.value})}>{Object.entries(models).map(([k,[name]])=><option key={k} value={k}>{name}</option>)}</select></label>
           <button className="btn" onClick={()=>patch({turn:!m.turn})}><RotateCw/>Girar 90°</button>

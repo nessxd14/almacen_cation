@@ -190,10 +190,12 @@ export async function probarIsometrico({ db, leer, uno, falla, como, ADMIN, GERE
     assert.equal(retirado.revision, 4);
     assert.equal(await formaTienda(copiaTienda.id), null);
     assert.equal((await leerPlano(zonaTienda)).muebles.length, 2);
+    const ranurasPorCara = [[1, 0, 1], [1, 1, 1], [1, 1, 2], [2, 0, 1], [2, 0, 2], [2, 0, 3]];
     const nuevaConNotas = await uno(guardarAltas, [...datos(ambas, 4), JSON.stringify([{
-      ...altaTienda, origen: null, nota1: "Pasillo", nota2: "Vitrina",
+      ...altaTienda, origen: null, ranuras: ranurasPorCara, nota1: "Pasillo", nota2: "Vitrina",
     }]), "[]"]);
     const nuevoId = nuevaConNotas.muebles.at(-1).id;
+    assert.deepEqual(await formaTienda(nuevoId), ranurasPorCara);
     assert.deepEqual((await db.query("select cara1_nota,cara2_nota from mueble where id=$1",[nuevoId])).rows[0],
       { cara1_nota:"Pasillo",cara2_nota:"Vitrina" });
   } finally {
