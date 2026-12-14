@@ -49,14 +49,14 @@ export function Aviso({ aviso, onCerrar }) {
   );
 }
 
-export function Confirmar({ titulo, texto, accion, tono = "primario", onConfirmar, onCerrar }) {
+export function Confirmar({ titulo, texto, accion, tono = "primario", cancelar = "Cancelar", onConfirmar, onCerrar }) {
   return (
     <CatalogDialog onClose={onCerrar} label={titulo} className="gemelo-dialogo !w-[min(440px,calc(100vw-32px))]">
       <div className="flex flex-col gap-4 p-5">
         <h2 className="text-base font-bold text-slate-800">{titulo}</h2>
         <p className="text-sm text-slate-600">{texto}</p>
         <div className="flex justify-end gap-2">
-          <Boton onClick={onCerrar}>Cancelar</Boton>
+          <Boton onClick={onCerrar}>{cancelar}</Boton>
           <Boton tono={tono} onClick={() => { onCerrar(); onConfirmar(); }}>{accion}</Boton>
         </div>
       </div>

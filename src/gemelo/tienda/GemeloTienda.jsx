@@ -44,6 +44,7 @@ export default function GemeloTienda({ tablet, compactoInicial = false, selector
   const [vistaRapida, setVistaRapida] = useState(false);
   const [ventana, setVentana] = useState(null); // { ranuraId, productoId|null, rect, disparador }
   const [moviendo, setMoviendo] = useState(null); // { productoId, desde, nombre, codigo } o { exhibir: true, … }
+  const [destinoExhibicion, setDestinoExhibicion] = useState(null);
   const [dialogo, setDialogo] = useState(null); // { tipo, … }
   const [confirmacion, setConfirmacion] = useState(null);
   const [etiquetas, setEtiquetas] = useState(null); // { muebleId, ranuraId|null }
@@ -175,22 +176,30 @@ export default function GemeloTienda({ tablet, compactoInicial = false, selector
     abrirVentana(ranura.id, producto.id, e);
   }
 
-  async function soltarEn(ranura) {
+  function destinoDisponible(ranura, productoId) {
+    if (!ranura) { avisar("La ranura destino ya no existe.", "error"); return false; }
+    if (ranura.bloqueo_motivo) { avisar(`Ranura bloqueada: ${ranura.bloqueo_motivo}`, "error"); return false; }
+    if (ranura.productos.some(p => p.id === productoId)) {
+      avisar(`El producto ya se exhibe en ${ranura.codigo}.`, "error");
+      return false;
+    }
+    return true;
+  }
+
+  function soltarEn(ranura) {
+    if (!ocupado && destinoDisponible(ranura, moviendo.productoId)) setDestinoExhibicion(ranura);
+  }
+
+  async function confirmarDestino() {
     const m = moviendo;
+    const ranura = buscarRanuraTienda(datos, destinoExhibicion.id);
+    if (!destinoDisponible(ranura, m.productoId)) return;
     const origen = origenMovimiento(m.desde);
-    if (ranura.bloqueo_motivo) { avisar(`Ranura bloqueada: ${ranura.bloqueo_motivo}`, "error"); return; }
-    if (m.exhibir) {
-      const ok = await ejecutar("tienda_exhibir", { p_producto_id: m.productoId, p_ranura_id: ranura.id }, `${m.nombre} se exhibe en ${ranura.codigo}`);
-      if (ok) {
-      animarOperacion(ranura.id, { origen });
-      setMoviendo(null);
-      setSeleccion({ ranuraId: ranura.id, productoId: m.productoId });
-    }
-      return;
-    }
-    if (ranura.id === m.desde) { setMoviendo(null); return; }
-    const ok = await ejecutar("tienda_mover_exhibicion", { p_producto_id: m.productoId, p_desde: m.desde, p_hasta: ranura.id },
-      `${m.nombre} ahora se exhibe en ${ranura.codigo} · el stock de tienda no cambia`);
+    const operacion = m.exhibir ? "tienda_exhibir" : "tienda_mover_exhibicion";
+    const parametros = m.exhibir
+      ? { p_producto_id: m.productoId, p_ranura_id: ranura.id }
+      : { p_producto_id: m.productoId, p_desde: m.desde, p_hasta: ranura.id };
+    const ok = await ejecutar(operacion, parametros, `${m.nombre} se exhibe en ${ranura.codigo}`);
     if (ok) {
       animarOperacion(ranura.id, { origen });
       setMoviendo(null);
@@ -480,7 +489,7 @@ export default function GemeloTienda({ tablet, compactoInicial = false, selector
                   ? <>Exhibiendo <b>{moviendo.nombre}</b> — abre un mueble y toca la ranura donde va.</>
                   : <>Moviendo <b>{moviendo.nombre}</b> desde {moviendo.codigo} — toca la ranura destino (puedes cambiar de mueble).</>}
               </span>
-              <Boton onClick={() => setMoviendo(null)}>Cancelar</Boton>
+              <Boton disabled={ocupado} onClick={() => setMoviendo(null)}>Cancelar</Boton>
             </div>
           )}
           <Visor key={datos.zona_id} tienda zona={datos.zona_id} nombre="Tienda" muebles={muebles} recargarMuebles={recargar}
@@ -565,7 +574,11 @@ export default function GemeloTienda({ tablet, compactoInicial = false, selector
         <DialogoExhibir ranura={buscarRanuraTienda(datos, dialogo.ranura.id) ?? dialogo.ranura} datos={datos} indice={indice} ocupado={ocupado}
           onCerrar={() => setDialogo(null)}
           onExhibir={(p) => ejecutar("tienda_exhibir", { p_producto_id: p.id, p_ranura_id: dialogo.ranura.id },
-            `${p.nombre} se exhibe en ${dialogo.ranura.codigo}`, () => { setDialogo(null); setSeleccion({ ranuraId: dialogo.ranura.id, productoId: p.id }); })} />
+            `${p.nombre} se exhibe en ${dialogo.ranura.codigo}`, () => {
+              animarOperacion(dialogo.ranura.id);
+              setDialogo(null);
+              setSeleccion({ ranuraId: dialogo.ranura.id, productoId: p.id });
+            })} />
       )}
       {dialogo?.tipo === "mueble" && (
         <DialogoMueble mueble={dialogo.mueble} ocupado={ocupado} onCerrar={() => setDialogo(null)} onGuardar={guardarMueble} />
@@ -578,6 +591,10 @@ export default function GemeloTienda({ tablet, compactoInicial = false, selector
             detalle: `${muebleEtiquetas.caras > 1 ? `Cara ${r.cara} · ` : ""}Nivel ${r.nivel} · Ranura ${r.ranura}`,
           }))} />
       )}
+      {moviendo && destinoExhibicion && <Confirmar titulo="Confirmar destino" accion={moviendo.exhibir ? "Exhibir aquí" : "Mover exhibición"}
+        cancelar="Elegir otra ranura"
+        texto={`${moviendo.nombre} · ${moviendo.codigo || "Sin ubicación"} → Tienda · ${destinoExhibicion.codigo}. Cambia solo la exhibición.`}
+        onCerrar={() => setDestinoExhibicion(null)} onConfirmar={confirmarDestino} />}
       {confirmacion && <Confirmar {...confirmacion} onCerrar={() => setConfirmacion(null)} />}
       <Aviso aviso={aviso} onCerrar={cerrarAviso} />
     </div>

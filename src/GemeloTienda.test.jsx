@@ -451,14 +451,58 @@ describe('Gemelo de la Tienda', () => {
     expect(document.body.textContent).toContain('ajuste de −4 en el Kardex');
   });
 
-  it('exhibe un producto sin ubicación tocando la ranura destino', async () => {
+  it('confirma el destino antes de exhibir un producto sin ubicación', async () => {
     await montar('reponedor');
     const fila = [...document.querySelectorAll('section[aria-label="Sin ubicación en tienda"] li')].find((li) => li.textContent.includes('GOMA'));
     await pulsar(boton('Exhibir', fila));
     expect(document.body.textContent).toContain('Exhibiendo GOMA — abre un mueble y toca la ranura donde va.');
     await pulsar('Abrir Góndola central');
     await pulsar('Ranura C1-0-1');
+    const confirmar = document.querySelector('dialog[aria-label="Confirmar destino"]');
+    expect(confirmar.textContent).toContain('GOMA · Sin ubicación → Tienda · C1-0-1');
+    expect(llamadas('tienda_exhibir')).toHaveLength(0);
+    await pulsar(boton('Exhibir aquí', confirmar));
     expect(llamadas('tienda_exhibir')[0].args).toEqual({ p_producto_id: 5, p_ranura_id: 11 });
+  });
+
+  it('rechaza un destino donde el producto ya está exhibido y permite cambiar la elección', async () => {
+    await montar('reponedor');
+    await pulsar('Abrir Pared izquierda');
+    await pulsar(fichas('RESMA CARTA')[0]);
+    await pulsar(boton('Mover', panel()));
+    await pulsar('Volver al plano');
+    await pulsar('Abrir Góndola central');
+    await pulsar('Cara 2');
+    await pulsar('Ranura C2-2-3');
+    expect(document.body.textContent).toContain('El producto ya se exhibe en C2-2-3.');
+    expect(llamadas('tienda_mover_exhibicion')).toHaveLength(0);
+    await pulsar('Cara 1');
+    await pulsar('Ranura C1-0-1');
+    const dialogo = () => document.querySelector('dialog[aria-label="Confirmar destino"]');
+    expect(dialogo().textContent).toContain('RESMA CARTA · A-0-2 → Tienda · C1-0-1');
+    await pulsar(boton('Elegir otra ranura', dialogo()));
+    expect(llamadas('tienda_mover_exhibicion')).toHaveLength(0);
+    await pulsar('Ranura C1-0-1');
+    await pulsar(boton('Mover exhibición', dialogo()));
+    expect(llamadas('tienda_mover_exhibicion').map(r => r.args)).toEqual([
+      { p_producto_id: 1, p_desde: 2, p_hasta: 11 },
+    ]);
+  });
+
+  it('revisa el producto que se quiso añadir desde una ranura', async () => {
+    await montar('reponedor');
+    await pulsar('Abrir Góndola central');
+    await pulsar('Ranura C1-0-1');
+    await pulsar(boton('Exhibir producto aquí', panel()));
+    const dialogo = () => document.querySelector('dialog[open]');
+    const goma = () => [...dialogo().querySelectorAll('button')].find(b => b.textContent.includes('GOMA'));
+    await pulsar(goma());
+    expect(dialogo().textContent).toContain('GOMA → Tienda · C1-0-1');
+    await pulsar(boton('Elegir otro producto', dialogo()));
+    expect(llamadas('tienda_exhibir')).toHaveLength(0);
+    await pulsar(goma());
+    await pulsar(boton('Exhibir aquí', dialogo()));
+    expect(llamadas('tienda_exhibir').map(r => r.args)).toEqual([{ p_producto_id: 5, p_ranura_id: 11 }]);
   });
 
   it('busca «¿Dónde está…?» y resalta el mueble', async () => {

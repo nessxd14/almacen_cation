@@ -90,6 +90,7 @@ export function DialogoConteo({ producto, ocupado, onCerrar, onContar }) {
 // al escribir, también lo que hay en el almacén (si el rol puede leer el gemelo del almacén).
 export function DialogoExhibir({ ranura, datos, indice, ocupado, onCerrar, onExhibir }) {
   const [texto, setTexto] = useState("");
+  const [productoElegido, setProductoElegido] = useState(null);
   const [delAlmacen, setDelAlmacen] = useState({ texto: "", filas: [] });
   const buscado = texto.trim().toLowerCase();
 
@@ -125,6 +126,20 @@ export function DialogoExhibir({ ranura, datos, indice, ocupado, onCerrar, onExh
     ].filter(([, filas]) => filas.length);
   }, [buscado, datos, indice, ranura, delAlmacen]);
 
+  if (productoElegido) {
+    const repetido = ranura.productos.some(p => p.id === productoElegido.id);
+    const aviso = ranura.bloqueo_motivo ? `Ranura bloqueada: ${ranura.bloqueo_motivo}`
+      : repetido ? "El producto ya se exhibe en esta ranura." : "";
+    return <Marco titulo="Confirmar destino" nota={`${productoElegido.nombre} → Tienda · ${ranura.codigo}`} onCerrar={onCerrar}>
+      <p className="text-sm text-slate-600">Cambia solo la exhibición.</p>
+      {aviso && <p role="alert" className="text-sm text-red-700">{aviso}</p>}
+      <div className="flex flex-wrap justify-end gap-2">
+        <Boton autoFocus disabled={ocupado} onClick={() => setProductoElegido(null)}>Elegir otro producto</Boton>
+        <Boton tono="primario" disabled={ocupado || Boolean(aviso)} onClick={() => onExhibir(productoElegido)}>Exhibir aquí</Boton>
+      </div>
+    </Marco>;
+  }
+
   return (
     <Marco titulo={`Exhibir en ${ranura.codigo}`} nota="Primero los que tienen stock en tienda y no están en ningún mueble." onCerrar={onCerrar} ancho="ancho">
       <div className="relative">
@@ -140,7 +155,7 @@ export function DialogoExhibir({ ranura, datos, indice, ocupado, onCerrar, onExh
             <ul className="flex flex-col gap-1">
               {filas.map((p) => (
                 <li key={p.id}>
-                  <button type="button" disabled={ocupado} onClick={() => onExhibir(p)}
+                  <button type="button" disabled={ocupado} onClick={() => setProductoElegido(p)}
                     className="flex min-h-11 w-full items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-2.5 text-left hover:border-blue-400 disabled:opacity-50">
                     <span className="h-7 w-[5px] flex-none rounded" style={{ background: colorTipo(p) }} />
                     <span className="min-w-0 flex-1 truncate text-[13px] text-slate-800">{p.nombre}</span>
