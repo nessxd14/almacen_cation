@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { X } from "lucide-react";
+import { Route, X } from "lucide-react";
 import CatalogDialog from "../CatalogDialog";
 import { Boton, Rotulo } from "./ui";
 import { completo, conUnidad, fechaCorta, nombreDocumento, plural, resumenPedido, rpc } from "../lib/gemelo";
@@ -51,16 +51,53 @@ export function ModalPedidos({ onElegir, onCerrar }) {
   );
 }
 
-export function BannerPedido({ pedido, onCerrar }) {
+export function BannerPedido({ pedido, onCerrar, onRecorrido }) {
   return (
     <div role="status" className="gemelo-aparecer flex flex-wrap items-center gap-3 rounded-xl bg-violet-700 px-3.5 py-2.5 text-white">
       <span className="min-w-0 flex-1 basis-64 text-sm">
         Ubicando <b>{nombreDocumento(pedido)}</b>{pedido.cliente ? ` · ${pedido.cliente}` : ""} — {resumenPedido(pedido.lineas)}.
         Las cajas numeradas son las del pedido.
       </span>
+      <Boton onClick={onRecorrido}><Route size={16}/>Recorrido sugerido</Boton>
       <Boton onClick={onCerrar}>Cerrar pedido</Boton>
     </div>
   );
+}
+
+export function RecorridoPedido({ pedido, almacenes, onIr, onCerrar }) {
+  const orden = new Map(almacenes.map((a, i) => [a.id, i]));
+  const ubicadas = pedido.lineas.filter(l => l.ubicacion_id != null).sort((a, b) =>
+    (orden.get(a.zona_id) ?? Infinity) - (orden.get(b.zona_id) ?? Infinity)
+    || String(a.zona).localeCompare(String(b.zona), "es")
+    || String(a.codigo).localeCompare(String(b.codigo), "es", { numeric: true })
+    || a.n - b.n);
+  const sinUbicar = pedido.lineas.filter(l => l.ubicacion_id == null);
+  return <CatalogDialog onClose={onCerrar} label="Recorrido sugerido" className="gemelo-dialogo !w-[min(560px,calc(100vw-24px))]">
+    <div className="flex flex-col gap-3 bg-white p-4 text-slate-800">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="flex items-center gap-2 text-base font-bold"><Route size={18}/>Recorrido sugerido</h2>
+        <Boton onClick={onCerrar} aria-label="Cerrar recorrido"><X size={16}/></Boton>
+      </div>
+      <p className="text-sm text-slate-600">{nombreDocumento(pedido)} · orden por almacén y mueble</p>
+      <ol className="grid max-h-[60dvh] gap-2 overflow-auto">
+        {ubicadas.map((l, i) => {
+          const nuevaZona = i === 0 || l.zona_id !== ubicadas[i-1].zona_id;
+          return <li key={l.n}>
+            {nuevaZona && <Rotulo className="my-1">{l.zona}</Rotulo>}
+            <button type="button" className="flex min-h-11 w-full items-center gap-3 rounded-lg border border-slate-200 px-3 text-left hover:bg-violet-50"
+              onClick={() => { onCerrar(); onIr(l); }}>
+              <b className="text-violet-700">{l.n}</b><span className="flex-1">{l.nombre}</span>
+              <small>{conUnidad(l.cantidad_pendiente_base, l.unidad_base)} · {l.codigo}</small>
+            </button>
+          </li>;
+        })}
+        {sinUbicar.map(l => <li key={l.n} className="rounded-lg bg-amber-50 px-3 py-2 text-sm">
+          Línea {l.n} · {l.nombre} · Sin ubicación
+        </li>)}
+        {!pedido.lineas.length && <li>No quedan líneas pendientes.</li>}
+      </ol>
+    </div>
+  </CatalogDialog>;
 }
 
 export function LineasPedido({ pedido, onIr }) {

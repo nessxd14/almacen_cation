@@ -67,6 +67,7 @@ export function parametros(zona, revision, { s, items, bajas = [], ajustes = [] 
     ...(altas.length || bajas.length || ajustes.length ? { p_bajas: bajas, p_altas: altas.map(m => ({
       origen: m.origen ?? null, nombre: m.name,
       figura: guardarFigura(m), ranuras: m.cells.map(c => [c.face, c.level, c.slot]),
+      ...m.orientacionesEditadas,
     })) } : {}),
     ...(ajustes.length ? { p_ajustes: ajustes } : {}),
   };

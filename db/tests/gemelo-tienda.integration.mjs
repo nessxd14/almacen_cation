@@ -398,6 +398,8 @@ assert.equal(await uno("select estado from tarea_reposicion_tienda where id=$1",
 assert.equal(Number(await uno("select liberaciones from tarea_reposicion_tienda where id=$1", [tareaManual])), 1,
   "la liberación manual queda auditada");
 await como(REPONEDOR_2);
+// La reasignación abierta se prueba fuera de la ventana reservada, a cualquier hora.
+await db.query("update tarea_reposicion_tienda set creada_en=now()-interval '1 day' where id=$1", [tareaManual]);
 await db.query("select tienda_tarea_tomar($1)", [tareaManual]);
 await db.query("select tienda_tareas_materializar()");
 assert.equal(Number(await uno("select count(*) from tarea_reposicion_tienda where producto_id=3 and estado='DISPONIBLE'")), 1,
@@ -421,6 +423,7 @@ await db.query("update tarea_reposicion_tienda set ultima_actividad_en=now()-int
 await como(REPONEDOR);
 await falla("select tienda_tarea_actividad($1)", [tareaTienda], /ya no está asignada/);
 await como(REPONEDOR_2);
+await db.query("update tarea_reposicion_tienda set creada_en=now()-interval '1 day' where id=$1", [tareaTienda]);
 await db.query("select tienda_tarea_tomar($1)", [tareaTienda]);
 assert.equal(await uno("select tomada_por from tarea_reposicion_tienda where id=$1", [tareaTienda]), REPONEDOR_2,
   "otra toma libera automáticamente una reserva vencida");

@@ -69,6 +69,7 @@ export default function Editor({plano,store,save,exit,onDirty,fullscreen,muebleI
       name: original ? (original.name.slice(0, 92) + " · copia") : nombre,
       turn: original?.turn ?? false, x: 0, y: 0, cells, estructura,
       origen: original?.dbId ?? original?.origen ?? null,
+      nota1: original?.nota1 ?? null, nota2: original?.nota2 ?? null,
     };
     Object.assign(nuevo, vacant(nuevo, s, items));
     commit({ s, items: [...items, nuevo] });
@@ -77,7 +78,8 @@ export default function Editor({plano,store,save,exit,onDirty,fullscreen,muebleI
   function cambiarEstructura(cambios) {
     const estructura = { ...m.estructura, ...cambios };
     const { caras, niveles, ranuras } = estructura;
-    patch({ estructura, cells: celdasVacias(m.id, posiciones(caras, niveles, ranuras)) });
+    patch({ estructura, cells: celdasVacias(m.id, posiciones(caras, niveles, ranuras)),
+      ...(store && caras === 1 ? { nota2: null, orientacionesEditadas: { ...m.orientacionesEditadas, nota2: null } } : {}) });
   }
   function editarCaras(caras) {
     if (m.cells.some(tieneContenido)) {
@@ -278,6 +280,14 @@ export default function Editor({plano,store,save,exit,onDirty,fullscreen,muebleI
               <Step label="Niveles por cara" v={m.estructura.niveles} max={10} on={niveles => cambiarEstructura({ niveles })}/>
               <Step label="Ranuras por nivel" v={m.estructura.ranuras} on={ranuras => cambiarEstructura({ ranuras })}/>
             </>}
+            {store && (m.cells.some(c => c.face === 2) ? [1, 2] : [1]).map(n => {
+              const campo = "nota" + n;
+              return <label key={n}>Orientación de la cara {n}
+                <input maxLength={100} value={m[campo] ?? ""} placeholder={n === 1 ? "Hacia la entrada" : "Hacia la pared"}
+                  onChange={e => patch({ [campo]: e.target.value,
+                    orientacionesEditadas: { ...m.orientacionesEditadas, [campo]: e.target.value } })}/>
+              </label>;
+            })}
             <button className="btn" onClick={() => { commit({ s, items: items.filter(i => i.id !== m.id) }); choose(null); }}>
               <Trash2/>Quitar del borrador
             </button>

@@ -107,6 +107,18 @@ export async function probarIsometrico({ db, leer, uno, falla, como, ADMIN, GERE
   const [permisoAltas] = (await db.query(leer("../../supabase/tests/" + altas + "_VERIFICAR.sql"))).rows;
   assert.ok(permisoAltas.prosecdef && !permisoAltas.anon && permisoAltas.autenticado && permisoAltas.servicio);
 
+  const copiaOrientacion = "20261214120500_gemelo_copia_orientacion";
+  const orientacionSql = leer("../../supabase/migrations/" + copiaOrientacion + ".sql");
+  const orientacionEnsayo = leer("../../supabase/ensayos/" + copiaOrientacion + "_ENSAYO.sql");
+  assert.ok(orientacionEnsayo.replaceAll("\r","").includes(orientacionSql.trim().replaceAll("\r","")));
+  await assert.rejects(db.exec(orientacionEnsayo), /ENSAYO OK · dos orientaciones conservadas/);
+  await db.exec("rollback");
+  const verOrientacion = () => db.query(leer("../../supabase/tests/" + copiaOrientacion + "_VERIFICAR.sql"));
+  assert.equal((await verOrientacion()).rows[0].copia_orientacion,false);
+  await db.exec(orientacionSql);
+  const [orientacion] = (await verOrientacion()).rows;
+  assert.ok(orientacion.copia_orientacion && !orientacion.anon && orientacion.autenticado);
+
   const guardarAltas = "select gemelo_iso_guardar_estructura($1,$2,$3,$4,$5,$6)";
   async function rechazaAlta(params, mensaje) {
     await db.exec("savepoint alta");
@@ -131,6 +143,7 @@ export async function probarIsometrico({ db, leer, uno, falla, como, ADMIN, GERE
     const formaTienda = (id) => uno(`select jsonb_agg(jsonb_build_array(cara,nivel,ranura)
       order by cara,nivel,ranura) from exhibicion_ranura where mueble_id = $1`, [id]);
     await db.query("select tienda_ranura_agregar($1,2,0)", [c]);
+    await db.query("select tienda_mueble_editar($1,'Góndola central','gondola','Entrada','Caja')", [c]);
     const exhibida = Number(await uno("select id from exhibicion_ranura where mueble_id=$1 order by id limit 1", [c]));
     await db.query("select tienda_exhibir(1,$1)", [exhibida]);
     const reservada = Number(await uno("select id from exhibicion_ranura where mueble_id=$1 order by id desc limit 1", [c]));
@@ -142,6 +155,7 @@ export async function probarIsometrico({ db, leer, uno, falla, como, ADMIN, GERE
     await rechazaAlta(argumentos([{ ...altaTienda, figura: { ...altaTienda.figura, x: 6 } }]), /sobre otra figura/);
     await rechazaAlta(argumentos([{ ...altaTienda, ranuras: [[1,0,1]] }]), /cambió la estructura/);
     await rechazaAlta(argumentos([{ ...altaTienda, origen: rack }]), /no se encontró el mueble original/);
+    await rechazaAlta(argumentos([{ ...altaTienda, nota1: 42 }]), /Orientación inválida/);
     await como(GERENTE);
     await rechazaAlta(argumentos([altaTienda]), /administrador/);
     await como(ADMIN);
@@ -151,6 +165,8 @@ export async function probarIsometrico({ db, leer, uno, falla, como, ADMIN, GERE
     assert.equal(revisionTienda, 3);
     const [copiaTienda] = tiendaNueva.filter(m => m.id !== a && m.id !== c);
     assert.deepEqual(await formaTienda(copiaTienda.id), plantillaTienda);
+    assert.deepEqual((await db.query("select cara1_nota,cara2_nota from mueble where id=$1",[copiaTienda.id])).rows[0],
+      { cara1_nota:"Entrada",cara2_nota:"Caja" });
     assert.equal(Number(await uno("select count(*) from exhibicion_producto e join exhibicion_ranura r on r.id=e.ranura_id where r.mueble_id=$1", [copiaTienda.id])), 0);
     assert.equal(Number(await uno("select count(*) from exhibicion_ranura where mueble_id=$1 and bloqueo_motivo is not null", [copiaTienda.id])), 0);
     assert.equal(Number(await uno("select count(*) from exhibicion_producto where ranura_id=$1", [exhibida])), 1);
@@ -174,6 +190,12 @@ export async function probarIsometrico({ db, leer, uno, falla, como, ADMIN, GERE
     assert.equal(retirado.revision, 4);
     assert.equal(await formaTienda(copiaTienda.id), null);
     assert.equal((await leerPlano(zonaTienda)).muebles.length, 2);
+    const nuevaConNotas = await uno(guardarAltas, [...datos(ambas, 4), JSON.stringify([{
+      ...altaTienda, origen: null, nota1: "Pasillo", nota2: "Vitrina",
+    }]), "[]"]);
+    const nuevoId = nuevaConNotas.muebles.at(-1).id;
+    assert.deepEqual((await db.query("select cara1_nota,cara2_nota from mueble where id=$1",[nuevoId])).rows[0],
+      { cara1_nota:"Pasillo",cara2_nota:"Vitrina" });
   } finally {
     await db.exec("rollback");
   }

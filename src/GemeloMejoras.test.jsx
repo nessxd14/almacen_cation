@@ -251,6 +251,20 @@ describe('Por ubicar', () => {
 });
 
 describe('ubicar pedido', () => {
+  it('agrupa el recorrido por almacén, mantiene los números y abre la ranura elegida', async () => {
+    await montar();
+    await pulsar('Ubicar pedido');
+    await pulsar(botonCon('Pedido PED-1043', document.querySelector('dialog')));
+    await pulsar('Recorrido sugerido');
+    const recorrido = document.querySelector('dialog');
+    expect(recorrido.textContent).toContain('Línea 3 · GOMA · Sin ubicación');
+    const destinos = [...recorrido.querySelectorAll('ol button')];
+    expect(destinos.map(b => b.querySelector('b').textContent)).toEqual(['1', '2']);
+    await pulsar(destinos[1]);
+    expect(document.querySelector('dialog')).toBeNull();
+    expect(cajaDe('TIZA BLANCA').querySelector('.gemelo-linea').textContent).toBe('2');
+  });
+
   it('muestra el banner, numera las cajas, cuenta por almacén y marca lo que no tiene ubicación', async () => {
     await montar();
     await pulsar('Ubicar pedido');

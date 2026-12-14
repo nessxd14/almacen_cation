@@ -138,8 +138,27 @@ describe('Gemelo digital', () => {
     await pulsar('Abrir mueble A');
     expect(contenedor.textContent).toContain('Soltar aquí');
     await pulsar('Ranura A-0-1');
+    expect(llamadas('gemelo_mover')).toHaveLength(0);
+    await pulsar(boton('Mover', document.querySelector('dialog')));
     expect(llamadas('gemelo_mover')[0].args).toEqual({ p_producto_id: 7, p_origen: 100, p_destino: 200, p_saldo_esperado: 40 });
     expect(document.body.textContent).not.toContain('Moviendo RESMA CARTA');
+  });
+
+  it('confirma un traslado parcial conservando el saldo esperado y permitiendo elegir otro destino', async () => {
+    await montar();
+    await abrirResma();
+    await pulsar('Mover de ranura');
+    await pulsar('Ranura A-0-2');
+    await pulsar(boton('Elegir otro destino', document.querySelector('dialog')));
+    expect(llamadas('gemelo_mover_parcial')).toHaveLength(0);
+    await pulsar('Ranura A-0-2');
+    const dialogo = document.querySelector('dialog');
+    await escribir(dialogo.querySelector('input[type="number"]'), '7.5');
+    await pulsar(boton('Mover', dialogo));
+    expect(llamadas('gemelo_mover_parcial')[0].args).toEqual({
+      p_producto_id: 7, p_origen: 100, p_destino: 101, p_saldo_esperado: 40, p_cantidad_base: 7.5,
+    });
+    expect(llamadas('gemelo_mover')).toHaveLength(0);
   });
 
   it('trae una caja desde una ubicación anterior al gemelo', async () => {

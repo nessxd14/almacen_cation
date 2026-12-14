@@ -3,6 +3,8 @@ import { ArrowLeft } from "lucide-react";
 import EscanerCodigo from "../EscanerCodigo";
 import Historial from "./Historial";
 import ParaContarHoy from "./ParaContarHoy";
+import CantidadTraslado from "./CantidadTraslado";
+import { prepararTraslado } from "./trasladoRanura";
 import { Aviso, Boton } from "./ui";
 import { usePantallaCompleta } from "./usePantallaCompleta";
 import { useUsuarioActual } from "../lib/useAuth";
@@ -336,18 +338,19 @@ export default function GemeloCelular({ onSalir, entrada }) {
         )}
 
         {paso.id === "mover" && listo && caja && puedeOperar && (destino ? (
-          <>
-            <p className="rounded-2xl border border-slate-200 bg-white p-4 text-base text-slate-800">
-              ¿Mover {caja.nombre} ({conUnidad(caja.cantidad_base, caja.unidad_base)}) a {completo(destino.zona, destino.codigo)}?
-            </p>
-            <Pie>
-              <Boton tono="primario" className={GRANDE} disabled={ocupado}
-                onClick={() => ejecutar("gemelo_mover",
-                  { p_producto_id: caja.producto_id, p_origen: ubicacionId, p_destino: destino.ubicacion_id, p_saldo_esperado: Number(caja.cantidad_base) },
-                  `Caja movida: ${caja.nombre} → ${completo(destino.zona, destino.codigo)}`)}>Mover</Boton>
-              <Boton className="min-h-12" onClick={() => setDestino(null)}>Escanear otra ranura</Boton>
-            </Pie>
-          </>
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 text-slate-800">
+            <CantidadTraslado key={destino.ubicacion_id} nombre={caja.nombre} saldo={Number(caja.cantidad_base)}
+              unidad={caja.unidad_base} destino={completo(destino.zona, destino.codigo)} ocupado={ocupado}
+              onCancelar={() => setDestino(null)} textoCancelar="Escanear otra ranura"
+              onMover={(cantidad, soloAsignar) => {
+                const { rpc: operacion, args } = prepararTraslado({
+                  productoId: caja.producto_id, origen: ubicacionId, destino: destino.ubicacion_id,
+                  saldo: Number(caja.cantidad_base), cantidad, soloAsignar,
+                });
+                return ejecutar(operacion, args,
+                  `${soloAsignar ? "Destino asignado" : "Caja movida"}: ${caja.nombre} → ${completo(destino.zona, destino.codigo)}`);
+              }}/>
+          </div>
         ) : <Visor texto="Escanea la ranura destino" onCodigo={leerDestino} />)}
 
         {(paso.id === "contar" || paso.id === "mover") && listo && !caja && (

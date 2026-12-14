@@ -6,9 +6,12 @@ import BorradoPendiente from "./gemelo/BorradoPendiente";
 import MuebleVista from "./gemelo/MuebleVista";
 import FichaProducto from "./gemelo/FichaProducto";
 import DialogoColocar from "./gemelo/DialogoColocar";
+import CatalogDialog from "./CatalogDialog";
+import CantidadTraslado from "./gemelo/CantidadTraslado";
+import { prepararTraslado } from "./gemelo/trasladoRanura";
 import EtiquetasRanura from "./gemelo/EtiquetasRanura";
 import GemeloCelular from "./gemelo/GemeloCelular";
-import { BannerPedido, LineasPedido, ModalPedidos } from "./gemelo/Pedido";
+import { BannerPedido, LineasPedido, ModalPedidos, RecorridoPedido } from "./gemelo/Pedido";
 import { useModoGemelo } from "./gemelo/useModoGemelo";
 import { PanelCaja, PanelRanura, ResumenMueble, ResumenZona } from "./gemelo/PanelDetalle";
 import { VentanaCaja, VentanaRanura } from "./gemelo/VentanaFlotante";
@@ -75,6 +78,8 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector }) {
   const [vistaRapida, setVistaRapida] = useState(false);
   const [ventana, setVentana] = useState(null); // { ubicacionId, productoId|null, rect, disparador }
   const [moviendo, setMoviendo] = useState(null);
+  const [destinoMovimiento, setDestinoMovimiento] = useState(null);
+  const [errorMovimiento, setErrorMovimiento] = useState("");
   const [colocando, setColocando] = useState(null); // producto elegido en Por ubicar, falta la ranura
   const [dialogoColocar, setDialogoColocar] = useState(null);
   const [ficha, setFicha] = useState(null);
@@ -86,6 +91,7 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector }) {
   const [documento, setDocumento] = useState(documentoPedido);
   const [pedidoLeido, setPedidoLeido] = useState(null);
   const [buscandoPedido, setBuscandoPedido] = useState(false);
+  const [recorrido, setRecorrido] = useState(false);
   const [etiquetas, setEtiquetas] = useState(null); // { muebleId, ubicacionId|null }
   const [cajon, setCajon] = useState(() => documentoPedido() !== null); // tablet: panel lateral
   const [texto, setTexto] = useState("");
@@ -300,7 +306,7 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector }) {
       return { ok: true, data };
     } catch (e) {
       avisar(e.message, "error");
-      return { ok: false, cambio: e.cambio };
+      return { ok: false, cambio: e.cambio, error: e.message };
     } finally {
       enCurso.current = false;
       setOcupado(false);
@@ -332,15 +338,23 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector }) {
       if (await colocarEn(destino, colocando, Number(colocando.cantidad_base), colocando.origenId)) setColocando(null);
       return;
     }
+    setErrorMovimiento("");
+    setDestinoMovimiento({ ...ranura, etiqueta });
+  }
+
+  async function confirmarMovimiento(cantidad, soloAsignar) {
+    const { ubicacion_id, etiqueta } = destinoMovimiento;
     const origen = origenMovimiento(moviendo.origen);
-    const { ok, cambio } = await ejecutar("gemelo_mover",
-      { p_producto_id: moviendo.productoId, p_origen: moviendo.origen, p_destino: ranura.ubicacion_id, p_saldo_esperado: moviendo.saldo },
-      `Caja movida: ${moviendo.nombre} → ${etiqueta}`);
+    const { rpc: operacion, args } = prepararTraslado({ ...moviendo, destino: ubicacion_id, cantidad, soloAsignar });
+    setErrorMovimiento("");
+    const { ok, cambio, error } = await ejecutar(operacion, args,
+      `${soloAsignar ? "Destino asignado" : "Caja movida"}: ${moviendo.nombre} → ${etiqueta}`);
     if (ok) {
-      animarOperacion(ranura.ubicacion_id, { origen });
-      seleccionar({ ubicacionId: ranura.ubicacion_id, productoId: moviendo.productoId });
+      if (!soloAsignar) animarOperacion(ubicacion_id, { origen });
+      seleccionar({ ubicacionId: ubicacion_id, productoId: moviendo.productoId });
     }
-    if (ok || cambio) setMoviendo(null);
+    if (ok || cambio) { setMoviendo(null); setDestinoMovimiento(null); }
+    else if (error) setErrorMovimiento(error);
   }
 
   const tocarCaja = (ranura, elegida, e) => {
@@ -356,7 +370,7 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector }) {
     setVentana(null);
     setMoviendo({
       productoId: caja.producto_id, nombre: caja.nombre, origen: hallado.ranura.ubicacion_id,
-      saldo: Number(caja.cantidad_base), etiqueta: completo(zonaLista.codigo, hallado.ranura.codigo),
+      saldo: Number(caja.cantidad_base), unidad: caja.unidad_base, etiqueta: completo(zonaLista.codigo, hallado.ranura.codigo),
     });
   }
 
@@ -573,7 +587,7 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector }) {
         <span>{sesionConteo.cajas[sesionConteo.indice].nombre}</span>
         <Boton disabled={ocupado} onClick={() => setSesionConteo(null)}>Terminar sesión de conteo</Boton>
       </div>}
-      {pedido && <BannerPedido pedido={pedido} onCerrar={cerrarPedido} />}
+      {pedido && <BannerPedido pedido={pedido} onCerrar={cerrarPedido} onRecorrido={() => setRecorrido(true)} />}
       {capa === "antiguedad" && (
         <div className="gemelo-panel gemelo-aparecer flex flex-wrap items-center gap-x-4 gap-y-1 px-3.5 py-2 text-xs text-slate-600">
           <span className="font-semibold">Último conteo:</span>
@@ -682,6 +696,19 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector }) {
           onCerrar={() => setFicha(null)} onIr={irA} onCambio={recargar} />
       )}
       {buscandoPedido && <ModalPedidos onElegir={elegirPedido} onCerrar={() => setBuscandoPedido(false)} />}
+      {recorrido && pedido && <RecorridoPedido pedido={pedido} almacenes={resumen.almacenes}
+        onIr={irALinea} onCerrar={() => setRecorrido(false)} />}
+      {moviendo && destinoMovimiento && <CatalogDialog label="Confirmar destino"
+        className="gemelo-dialogo !w-[min(440px,calc(100vw-24px))]"
+        onClose={() => { if (!ocupado) setDestinoMovimiento(null); }}>
+        <div className="bg-white p-4 text-slate-800">
+          <h2 className="mb-3 text-base font-bold">Confirmar destino</h2>
+          {errorMovimiento && <p role="alert" className="mb-3 text-sm text-red-700">{errorMovimiento}</p>}
+          <CantidadTraslado nombre={moviendo.nombre} saldo={moviendo.saldo} unidad={moviendo.unidad}
+            destino={destinoMovimiento.etiqueta} ocupado={ocupado} onMover={confirmarMovimiento}
+            onCancelar={() => setDestinoMovimiento(null)} textoCancelar="Elegir otro destino"/>
+        </div>
+      </CatalogDialog>}
       {etiquetas && zonaLista?.muebles.some((m) => m.id === etiquetas.muebleId) && (
         <EtiquetasRanura zona={zonaLista} mueble={zonaLista.muebles.find((m) => m.id === etiquetas.muebleId)}
           ubicacionId={etiquetas.ubicacionId} onCerrar={() => setEtiquetas(null)} />

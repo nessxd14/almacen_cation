@@ -214,6 +214,7 @@ describe('cierre y movimiento', () => {
     expect(ventana()).toBeNull();
     await pulsar(hueco('A-0-4'));
     expect(ventana()).toBeNull();
+    await pulsar(boton('Mover', document.querySelector('dialog')));
     expect(db.rpcs.find((r) => r.nombre === 'gemelo_mover')?.args).toMatchObject({ p_producto_id: 7, p_origen: 100, p_destino: 103 });
   });
 
