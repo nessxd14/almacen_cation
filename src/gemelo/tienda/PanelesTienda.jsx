@@ -58,7 +58,7 @@ export function TotalesTienda({ producto }) {
   );
 }
 
-export function PanelProducto({ producto, ranura, lugares, permisos, ocupado, desdeLista, onVolverRanura, onCerrar, onIr, onMarcar, onRepuesto, onReponer, onContar, onMover, onQuitar }) {
+export function PanelProducto({ producto, ranura, lugares, permisos, ocupado, desdeLista, onVolverRanura, onCerrar, onIr, onMarcar, onRepuesto, onReponer, onContar, onMover, onQuitar, onEtiqueta }) {
   const lugar = lugares.find((l) => l.ranura.id === ranura.id);
   const hueco = lugar?.hueco;
   const edad = nivelAntiguedad(producto.ultimo_conteo_en);
@@ -85,6 +85,7 @@ export function PanelProducto({ producto, ranura, lugares, permisos, ocupado, de
       </div>
       {hueco && <NotaHueco hueco={hueco} />}
       {producto.en_camino && <NotaEnCamino producto={producto} />}
+      <Boton onClick={onEtiqueta}><QrCode size={15} aria-hidden="true" />Imprimir etiqueta QR de {ranura.codigo}</Boton>
 
       {hueco
         ? permisos.operar && <Boton tono="naranja" disabled={ocupado} onClick={onRepuesto}>Ya lo repuse · quitar aviso</Boton>

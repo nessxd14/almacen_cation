@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { X } from "lucide-react";
+import { QrCode, X } from "lucide-react";
 import { Boton } from "./ui";
 import {
   COLOR_ANTIGUEDAD, cantidad, posicionVentana, completo, conSigno, conUnidad, nivelAntiguedad, nombreUnidad, plural, ranurasDe, tamanoDe,
@@ -140,7 +140,7 @@ function totalRanura(cajas) {
   return unidades.size === 1 ? conUnidad(total, cajas[0].unidad_base) : cantidad(total);
 }
 
-export function VentanaRanura({ zona, mueble, ranura, rect, disparador, puedeOperar, onCaja, onAgregar, onCerrar }) {
+export function VentanaRanura({ zona, mueble, ranura, rect, disparador, puedeOperar, onCaja, onAgregar, onEtiqueta, onCerrar }) {
   const bloqueo = ranura.bloqueo_motivo;
   const piso = ranura.nivel === 0 ? "Piso" : `Nivel ${ranura.nivel}`;
   return (
@@ -189,6 +189,7 @@ export function VentanaRanura({ zona, mueble, ranura, rect, disparador, puedeOpe
         <div className="rounded-xl border border-dashed border-slate-300 p-3.5 text-center text-[13px] text-slate-500">Ranura vacía</div>
       )}
       {puedeOperar && !bloqueo && <Boton tono="primario" onClick={onAgregar}>+ Agregar caja aquí</Boton>}
+      <Boton onClick={onEtiqueta}><QrCode size={15} aria-hidden="true" />Imprimir etiqueta QR de {ranura.codigo}</Boton>
     </Ventana>
   );
 }

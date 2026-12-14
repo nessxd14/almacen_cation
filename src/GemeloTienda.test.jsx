@@ -274,6 +274,19 @@ describe('Gemelo de la Tienda', () => {
     expect(document.activeElement).toBe(fila());
   });
 
+  it('abre la segunda cara desde el código escrito y conserva su etiqueta al elegir un producto', async () => {
+    await montar();
+    await pulsar('Escanear código en tienda');
+    const campo = contenedor.querySelector('input[name="codigo"]');
+    campo.value = 'c2-2-3';
+    await act(async () => campo.form.requestSubmit());
+    expect(panel().textContent).toContain('Productos aquí');
+    expect(boton('Ranura C2-2-3')).toBeTruthy();
+    await pulsar([...panel().querySelectorAll('button')].find(b => b.textContent.includes('RESMA CARTA')));
+    await pulsar('Imprimir etiqueta QR de C2-2-3');
+    expect([...document.querySelectorAll('.ge-qr')].map(q => q.dataset.valor)).toEqual(['GEMELO:T:23']);
+  });
+
   it('permite alternar la vista compacta sin perder tarjetas ni la cara activa', async () => {
     await montar();
     await pulsar('Abrir Góndola central');

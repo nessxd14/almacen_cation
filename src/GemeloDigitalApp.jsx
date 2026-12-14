@@ -30,6 +30,8 @@ import {
 } from "./lib/gemelo";
 import "./gemelo.css";
 
+const CODIGO_RANURA = /^[a-z]{1,2}-\d{1,2}-\d{1,2}$/i;
+
 // «Ver en el gemelo» desde un pedido o una venta directa llega como ?ver=pedido-12.
 function documentoPedido() {
   const m = /^(pedido|vtd)-(\d+)$/.exec(new URLSearchParams(window.location.search).get("ver") || "");
@@ -154,7 +156,7 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector }) {
     if (!buscado) return undefined;
     let vigente = true;
     const t = setTimeout(() => {
-      const buscarRanuras = /^[a-z]{1,2}-\d{1,2}-\d{1,2}$/i.test(buscado);
+      const buscarRanuras = CODIGO_RANURA.test(buscado);
       if (buscarRanuras) {
         rpc("gemelo_buscar_ranura", { p_codigo: buscado })
           .then(ranuras => { if (vigente) setBusqueda({ texto: buscado, filas: [], ranuras: ranuras ?? [] }); })
@@ -173,7 +175,7 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector }) {
   const hallado = seleccion ? buscarRanura(zonaLista, seleccion.ubicacionId) : null;
   const caja = hallado?.ranura.cajas.find((c) => c.producto_id === seleccion.productoId) || null;
   const codigoBuscado = texto.trim().toUpperCase();
-  const porCodigo = /^[A-Z]{1,2}-\d{1,2}-\d{1,2}$/.test(codigoBuscado);
+  const porCodigo = CODIGO_RANURA.test(codigoBuscado);
   const busquedaVigente = busqueda.texto === texto.trim() && Boolean(codigoBuscado);
   const resultados = busquedaVigente && !porCodigo ? busqueda.filas : null;
   const soloZona = porCodigo && busquedaVigente && busqueda.soloZona;
@@ -275,9 +277,15 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector }) {
 
   const escanear = useCallback(async (codigo) => {
     setEscaneando(false);
-    if (!String(codigo || "").trim()) return;
+    const valor = String(codigo || "").trim();
+    if (!valor) return;
+    if (CODIGO_RANURA.test(valor)) {
+      setTexto(valor.toUpperCase());
+      setDesplegado(true);
+      return;
+    }
     try {
-      const leido = await leerCodigo(codigo);
+      const leido = await leerCodigo(valor);
       if (leido.tipo === "ranura") {
         const r = await rpc("gemelo_ranura_ver", { p_ubicacion_id: leido.id });
         setZonaElegida(r.zona_id);
@@ -512,6 +520,10 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector }) {
     && ventana.productoId === seleccion.productoId && (ventana.productoId == null || caja) ? ventana : null;
   const cerrarVentana = () => setVentana(null);
   const cerrarSeleccion = () => { setVentana(null); setSeleccion(null); setCajon(false); };
+  const imprimirRanura = () => {
+    cerrarVentana();
+    setEtiquetas({ muebleId: hallado.mueble.id, ubicacionId: hallado.ranura.ubicacion_id });
+  };
   const porUbicar = avance?.cajas_por_ubicar ?? resumen.por_ubicar.cajas;
   const rotuloCajon = pedido ? `Ver ${nombreDocumento(pedido)}` : mueble ? "Resumen del mueble" : `Resumen de ${zonaLista?.codigo ?? "almacén"}`;
 
@@ -529,7 +541,7 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector }) {
           onTamano={(tamano) => ejecutar("producto_tamano_caja", { p_producto_id: caja.producto_id, p_tamano: tamano })}
           onPrincipal={() => ejecutar("gemelo_marcar_principal",
             { p_producto_id: caja.producto_id, p_ubicacion_id: hallado.ranura.ubicacion_id }, "Ubicación principal actualizada")}
-          onContar={contar} onQuitar={quitar} onMover={empezarMover} />
+          onContar={contar} onQuitar={quitar} onMover={empezarMover} onEtiqueta={imprimirRanura} />
       ) : hallado ? (
         <PanelRanura ranura={hallado.ranura} version={version} puedeOperar={puedeOperar} esAdmin={esAdmin} ocupado={ocupado}
           enfocarProducto={seleccion.enfocarProducto} onCerrar={cerrarSeleccion}
@@ -539,7 +551,7 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector }) {
             seleccionar({ ubicacionId: seleccion.ubicacionId, productoId: c.producto_id, desdeLista: true });
           }}
           onBloquear={bloquear} onDesbloquear={desbloquear}
-          onEtiqueta={(r) => setEtiquetas({ muebleId: hallado.mueble.id, ubicacionId: r.ubicacion_id })}
+          onEtiqueta={imprimirRanura}
           onAgregar={(r) => setDialogoColocar({ destino: { ubicacionId: r.ubicacion_id, etiqueta: completo(zonaLista.codigo, r.codigo) } })} />
       ) : !zonaLista ? null : mueble ? (
         <ResumenMueble mueble={mueble} />
@@ -709,6 +721,7 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector }) {
       {ventanaVisible && !caja && (
         <VentanaRanura zona={zonaLista} mueble={hallado.mueble} ranura={hallado.ranura} rect={ventanaVisible.rect}
           disparador={ventanaVisible.disparador} puedeOperar={puedeOperar} onCerrar={cerrarVentana}
+          onEtiqueta={imprimirRanura}
           onCaja={(c) => { cerrarVentana(); seleccionar({ ubicacionId: hallado.ranura.ubicacion_id, productoId: c.producto_id }); }}
           onAgregar={() => {
             cerrarVentana();
@@ -743,7 +756,7 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector }) {
           ubicacionId={etiquetas.ubicacionId} onCerrar={() => setEtiquetas(null)} />
       )}
       {confirmacion && <Confirmar {...confirmacion} onCerrar={() => setConfirmacion(null)} />}
-      {escaneando && <EscanerCodigo onDetect={escanear} onClose={() => setEscaneando(false)} />}
+      {escaneando && <EscanerCodigo entradaManual onDetect={escanear} onClose={() => setEscaneando(false)} />}
       <Aviso aviso={aviso} onCerrar={cerrarAviso} />
     </div>
   );

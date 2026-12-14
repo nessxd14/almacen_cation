@@ -132,7 +132,7 @@ export function PanelRanura({
           ))}
         </div>
       ))}
-      <Boton onClick={() => onEtiqueta(ranura)}><QrCode size={15} aria-hidden="true" />Imprimir etiqueta QR de {ranura.codigo}</Boton>
+      <Boton onClick={onEtiqueta}><QrCode size={15} aria-hidden="true" />Imprimir etiqueta QR de {ranura.codigo}</Boton>
       <Historial ubicacionId={ranura.ubicacion_id} limite={6} version={version} />
     </div>
   );
@@ -146,7 +146,7 @@ function CodigoQr({ enlace }) {
     return { size: qr.modules.size + 4, path: d };
   }, [enlace]);
   return (
-    <svg width="76" height="76" viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Código QR de la etiqueta" shapeRendering="crispEdges" className="flex-none">
+    <svg width="76" height="76" viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Código QR de la ficha del producto" shapeRendering="crispEdges" className="flex-none">
       <rect width={size} height={size} fill="#fff" /><path d={path} fill="#0f1b2d" />
     </svg>
   );
@@ -210,7 +210,7 @@ function Conteo({ caja, ocupado, onContar }) {
 
 export function PanelCaja({
   zona, mueble, ranura, caja, sucursalId, version, puedeOperar, ocupado,
-  desdeLista, onVolverRanura, onCerrar, onFicha, onTamano, onContar, onMover, onQuitar, onIr, onPrincipal,
+  desdeLista, onVolverRanura, onCerrar, onFicha, onTamano, onContar, onMover, onQuitar, onIr, onPrincipal, onEtiqueta,
 }) {
   const [lugares, setLugares] = useState({ productoId: null, filas: [] });
   useEffect(() => {
@@ -290,11 +290,11 @@ export function PanelCaja({
       <div className="flex items-center gap-3 rounded-2xl border border-dashed border-slate-300 bg-white p-2.5">
         <CodigoQr enlace={enlaceFicha(caja.producto_id, sucursalId)} />
         <div className="min-w-0">
-          <Rotulo>Etiqueta</Rotulo>
-          <div className="gemelo-numero text-2xl leading-tight">{ranura.codigo}</div>
-          <div className="truncate text-xs text-slate-500">{zona.codigo}{caja.sku_interno ? ` · ${caja.sku_interno}` : ""}</div>
+          <Rotulo>QR de la ficha del producto</Rotulo>
+          <div className="mt-1 break-words text-xs text-slate-700">{caja.sku_interno || caja.nombre}</div>
         </div>
       </div>
+      <Boton onClick={onEtiqueta}><QrCode size={15} aria-hidden="true" />Imprimir etiqueta QR de {ranura.codigo}</Boton>
 
       <Historial ubicacionId={ranura.ubicacion_id} limite={5} version={version} />
 

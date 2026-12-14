@@ -26,6 +26,8 @@ import {
   ranurasMueble, rpcTienda,
 } from "../../lib/tienda";
 
+const CODIGO_RANURA = /^[A-Z]{1,2}[12]?-\d+-\d+$/;
+
 // Sin intervalos: se lee al abrir, después de cada acción y al volver a la ventana.
 export default function GemeloTienda({ tablet, compactoInicial = false, selector, onCelular }) {
   const usuario = useUsuarioActual();
@@ -90,7 +92,7 @@ export default function GemeloTienda({ tablet, compactoInicial = false, selector
   const exhibidos = indice.size;
   const filtro = { texto, huecos: capa === "huecos", antiguedad: capa === "antiguedad" };
   const codigoBuscado = texto.trim().toUpperCase();
-  const ranuraDirecta = /^[A-Z]{1,2}[12]?-\d+-\d+$/.test(codigoBuscado) && muebles.flatMap(ranurasMueble).find(r => r.codigo === codigoBuscado);
+  const ranuraDirecta = CODIGO_RANURA.test(codigoBuscado) && muebles.flatMap(ranurasMueble).find(r => r.codigo === codigoBuscado);
   const resultados = texto.trim() ? buscarEnTienda(datos, indice, texto) : null;
 
   /* ── acciones ───────────────────────────────────────────────────────── */
@@ -299,6 +301,13 @@ export default function GemeloTienda({ tablet, compactoInicial = false, selector
       else avisar("La etiqueta no corresponde a una ranura de esta tienda.", "error");
       return;
     }
+    const rotulo = textoLeido.toUpperCase();
+    if (CODIGO_RANURA.test(rotulo)) {
+      const ranura = muebles.flatMap(ranurasMueble).find(r => r.codigo === rotulo);
+      if (ranura) irA(ranura);
+      else avisar("El código no corresponde a una ranura de esta tienda.", "error");
+      return;
+    }
     try {
       const leido = await leerCodigo(textoLeido);
       const lugar = leido.tipo === "producto" && indice.get(leido.id)?.lugares?.[0];
@@ -330,6 +339,10 @@ export default function GemeloTienda({ tablet, compactoInicial = false, selector
     && ventana.productoId === seleccion.productoId && ranuraSel ? ranuraSel : null;
   const cerrarVentana = () => setVentana(null);
   const cerrarSeleccion = () => { setVentana(null); setSeleccion(null); setCajon(false); };
+  const imprimirRanura = () => {
+    cerrarVentana();
+    setEtiquetas({ muebleId: ranuraSel.mueble.id, ranuraId: ranuraSel.id });
+  };
   const rotuloCajon = productoSel ? "Ver producto" : ranuraSel ? "Ver ranura" : "Para reponer";
 
   const detalle = productoSel ? (
@@ -340,7 +353,7 @@ export default function GemeloTienda({ tablet, compactoInicial = false, selector
       }} onCerrar={cerrarSeleccion} onIr={irA}
       onMarcar={() => marcar()} onRepuesto={repuesto} onMover={empezarMover} onQuitar={quitar}
       onReponer={() => abrirDialogo({ tipo: "reponer", producto: productoSel })}
-      onContar={() => abrirDialogo({ tipo: "conteo", producto: productoSel })} />
+      onContar={() => abrirDialogo({ tipo: "conteo", producto: productoSel })} onEtiqueta={imprimirRanura} />
   ) : ranuraSel ? (
     <PanelRanuraTienda ranura={ranuraSel} permisos={permisos} ocupado={ocupado} onCerrar={cerrarSeleccion}
       enfocarProducto={seleccion.enfocarProducto}
@@ -349,7 +362,7 @@ export default function GemeloTienda({ tablet, compactoInicial = false, selector
         setSeleccion({ ranuraId: ranuraSel.id, productoId: p.id, desdeLista: true });
       }}
       onExhibir={() => abrirDialogo({ tipo: "exhibir", ranura: ranuraSel })}
-      onEtiqueta={() => setEtiquetas({ muebleId: ranuraSel.mueble.id, ranuraId: ranuraSel.id })}
+      onEtiqueta={imprimirRanura}
       onBloquear={(motivo) => ejecutar("tienda_ranura_bloquear", { p_ranura_id: ranuraSel.id, p_motivo: motivo }, `Ranura bloqueada · ${motivo}`)}
       onDesbloquear={() => ejecutar("tienda_ranura_desbloquear", { p_ranura_id: ranuraSel.id }, "Ranura desbloqueada")} />
   ) : (
@@ -426,7 +439,7 @@ export default function GemeloTienda({ tablet, compactoInicial = false, selector
         </>}
       />
 
-      {escaneando && <EscanerCodigo onDetect={escanear} onClose={() => setEscaneando(false)} />}
+      {escaneando && <EscanerCodigo entradaManual onDetect={escanear} onClose={() => setEscaneando(false)} />}
       {planoPorcentual && permisos.estructura && <CatalogDialog label="Distribución porcentual de Tienda" onClose={() => setPlanoPorcentual(false)}>
         <div className="p-4"><Boton onClick={() => setPlanoPorcentual(false)}>Cerrar distribución histórica</Boton></div>
         <PlanoTienda muebles={muebles} filtro={filtro} editando ocupado={ocupado}
@@ -526,6 +539,7 @@ export default function GemeloTienda({ tablet, compactoInicial = false, selector
       )}
       {ventanaRanura && !productoSel && seleccion.productoId == null && (
         <VentanaRanuraTienda ranura={ranuraSel} permisos={permisos} rect={ventana.rect} disparador={ventana.disparador} onCerrar={cerrarVentana}
+          onEtiqueta={imprimirRanura}
           onProducto={(p) => { cerrarVentana(); setSeleccion({ ranuraId: ranuraSel.id, productoId: p.id }); if (tablet) setCajon(true); }}
           onExhibir={() => { cerrarVentana(); abrirDialogo({ tipo: "exhibir", ranura: ranuraSel }); }} />
       )}

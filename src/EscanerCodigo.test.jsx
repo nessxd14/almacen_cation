@@ -31,3 +31,17 @@ it('muestra un error controlado si ZXing no puede iniciar', async () => {
   await act(async () => { await vi.waitFor(() => expect(nodo.textContent).toContain('No se pudo acceder a la cámara')); });
   expect(nodo.textContent).toContain('No se pudo acceder a la cámara');
 });
+
+it('recibe el código escrito y descarta una lectura simultánea de la cámara', async () => {
+  const detectar = vi.fn();
+  await act(async () => root.render(<EscanerCodigo entradaManual onDetect={detectar} onClose={() => {}} />));
+  await act(async () => { await vi.waitFor(() => expect(qa.decode).toHaveBeenCalled()); });
+  const campo = nodo.querySelector('input[name="codigo"]');
+  await act(async () => {
+    campo.value = '  A-0-1 ';
+    campo.form.requestSubmit();
+    qa.callback({ getText: () => 'GEMELO:U:999' });
+  });
+  expect(detectar).toHaveBeenCalledExactlyOnceWith('A-0-1');
+  expect(qa.stop).toHaveBeenCalled();
+});

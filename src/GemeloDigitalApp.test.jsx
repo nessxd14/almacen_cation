@@ -130,6 +130,22 @@ describe('Gemelo digital', () => {
     expect(fila('CUADERNO')).toBeTruthy();
   });
 
+  it('distingue una ranura escrita repetida y conserva su QR al imprimir desde una caja', async () => {
+    await montar();
+    await pulsar('Escanear código');
+    const campo = contenedor.querySelector('input[name="codigo"]');
+    campo.value = 'a-0-1';
+    await act(async () => campo.form.requestSubmit());
+    await esperar(330);
+    expect(boton('Abrir ranura GARAJE · A-0-1')).toBeTruthy();
+    await pulsar('Abrir ranura HUECO · A-0-1');
+    const detalle = contenedor.querySelector('aside[aria-label="Detalle"]');
+    await pulsar([...detalle.querySelectorAll('button')].find(b => b.textContent.includes('RESMA CARTA')));
+    expect(detalle.querySelector('[aria-label="Código QR de la ficha del producto"]')).toBeTruthy();
+    await pulsar('Imprimir etiqueta QR de A-0-1');
+    expect([...document.querySelectorAll('.ge-qr')].map(q => q.dataset.valor)).toEqual(['GEMELO:U:100']);
+  });
+
   it('cambia entre «Conteo correcto» y «Ajustar al conteo»; el ajuste lleva lo contado', async () => {
     await montar('almacenero');
     await abrirResma();
