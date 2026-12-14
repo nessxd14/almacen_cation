@@ -27,7 +27,7 @@ import {
 } from "../../lib/tienda";
 
 // Sin intervalos: se lee al abrir, después de cada acción y al volver a la ventana.
-export default function GemeloTienda({ tablet, selector, onCelular }) {
+export default function GemeloTienda({ tablet, compactoInicial = false, selector, onCelular }) {
   const usuario = useUsuarioActual();
   const permisos = permisosTienda(usuario?.rol);
   const puedeRevisarReportes = ["admin", "gerente", "almacenero"].includes(usuario?.rol);
@@ -47,6 +47,7 @@ export default function GemeloTienda({ tablet, selector, onCelular }) {
   const [etiquetas, setEtiquetas] = useState(null); // { muebleId, ranuraId|null }
   const [editando, setEditando] = useState(false);
   const [capa, setCapa] = useState(null); // "huecos" | "antiguedad"
+  const [compacto, setCompacto] = useState(compactoInicial);
   const [texto, setTexto] = useState("");
   const [desplegado, setDesplegado] = useState(false);
   const [cajon, setCajon] = useState(false);
@@ -472,10 +473,12 @@ export default function GemeloTienda({ tablet, selector, onCelular }) {
           </Boton>
           <Boton tono={capa === "antiguedad" ? "activo" : "neutro"} aria-pressed={capa === "antiguedad"}
             onClick={() => setCapa((v) => (v === "antiguedad" ? null : "antiguedad"))}>Antigüedad del conteo</Boton>
+          {mueble && <Boton tono={compacto ? "activo" : "neutro"} aria-pressed={compacto}
+            onClick={() => setCompacto(v => !v)}>Vista compacta</Boton>}
             </>}>
             {mueble ? (
             <MuebleTienda key={mueble.id} mueble={mueble} cara={cara} origenZoom={origenZoom} editando={editando && permisos.estructura}
-              ocupado={ocupado} seleccion={seleccion} moviendo={moviendo} filtro={filtro}
+              ocupado={ocupado} compacto={compacto} seleccion={seleccion} moviendo={moviendo} filtro={filtro}
               onCara={(n) => { setCara(n); setVentana(null); }} onRanura={tocarRanura} onProducto={tocarProducto}
               onEstructura={(nombre, args) => ejecutar(nombre, args)} onEliminar={eliminarMueble}
               onEtiquetas={(m) => setEtiquetas({ muebleId: m.id, ranuraId: null })}

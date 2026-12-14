@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import GemeloDigitalApp from './GemeloDigitalApp';
 import { abreviaturaUnidad, nombreUnidad, resalte, resumenMueble } from './lib/gemelo';
 
-const db = vi.hoisted(() => ({ rpcs: [], rol: 'admin', pendiente: false }));
+const db = vi.hoisted(() => ({ rpcs: [], rol: 'admin', pendiente: false, almacenNuevo: null }));
 
 const caja = (id, nombre, cantidad, extra = {}) => ({
   producto_id: id, nombre, sku_interno: `SKU-${id}`, tipo: 'producto', unidad_base: 'unidad', tamano_caja: null,
@@ -34,9 +34,17 @@ function responder(nombre, args) {
     case 'gemelo_almacenes':
       return {
         sucursal_id: 1, por_ubicar: { ubicacion_id: 58, cajas: 3 },
-        almacenes: Object.values(zonas).map((z) => ({ id: z.id, codigo: z.codigo, estado, muebles: 1, ranuras: 2, ocupadas: 1, cajas: 1, pendientes: 0 })),
+        almacenes: Object.values(zonas).concat(db.almacenNuevo ?? [])
+          .map((z) => ({ id: z.id, codigo: z.codigo, estado, muebles: z.muebles.length, ranuras: 2, ocupadas: 1, cajas: 1, pendientes: 0 })),
       };
-    case 'gemelo_zona': return { ...zonas[args.p_zona_id], estado };
+    case 'gemelo_zona': return { ...(zonas[args.p_zona_id] ?? db.almacenNuevo), estado };
+    case 'gemelo_zona_crear':
+      db.almacenNuevo = { id: 3, codigo: args.p_nombre.toUpperCase(), muebles: [] };
+      return db.almacenNuevo.id;
+    case 'gemelo_iso_leer':
+      return args.p_zona_id === db.almacenNuevo?.id ? { revision: 0, superficie: null, muebles: [] } : null;
+    case 'gemelo_iso_guardar':
+      return args.p_revision + 1;
     case 'gemelo_buscar_ranura': return [
       { ubicacion_id: 100, zona_id: 1, zona: 'HUECO', mueble_id: 10, codigo: 'A-0-1' },
       { ubicacion_id: 200, zona_id: 2, zona: 'GARAJE', mueble_id: 20, codigo: 'A-0-1' },
@@ -91,7 +99,7 @@ async function abrirResma() {
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-  db.rpcs = []; db.pendiente = false;
+  db.rpcs = []; db.pendiente = false; db.almacenNuevo = null;
   window.happyDOM.setViewport({ width: 1400, height: 900 });
   contenedor = document.createElement('div');
   document.body.appendChild(contenedor);
@@ -221,6 +229,26 @@ describe('Gemelo digital', () => {
     expect(contenedor.querySelector('section[aria-label="Mueble A"]').textContent).toContain('GARAJE');
     expect(cajaDe('TIZA BLANCA').classList.contains('is-seleccionada')).toBe(true);
     expect(contenedor.textContent).toContain('Caja seleccionada');
+  });
+
+  it('abre Superficie al crear un almacén y guarda el plano en su ID nuevo', async () => {
+    await montar();
+    await act(async () => contenedor.querySelector('[aria-label="Elegir almacén"]').click());
+    await pulsar('+ Nuevo almacén');
+    const nombre = contenedor.querySelector('[aria-label="Nombre del almacén nuevo"]');
+    await escribir(nombre, 'Depósito nuevo');
+    await act(async () => nombre.form.requestSubmit());
+    await esperar();
+    const editor = () => document.querySelector('dialog[aria-label="Editar plano"][open]');
+    expect(editor().textContent).toContain('Forma inicial');
+    expect(llamadas('gemelo_zona_crear')).toHaveLength(1);
+    await pulsar('Aumentar Ancho');
+    await pulsar('Guardar plano');
+    expect(llamadas('gemelo_iso_guardar')[0].args).toEqual({
+      p_zona_id: 3, p_revision: 0, p_superficie: { w: 25, d: 20, tiles: {} }, p_muebles: [],
+    });
+    expect(editor()).toBeNull();
+    expect(contenedor.querySelector('[aria-label="Elegir almacén"]').textContent).toContain('DEPÓSITO NUEVO');
   });
 
   it('el almacenero no tiene botones de estructura ni «+ Nuevo almacén»', async () => {

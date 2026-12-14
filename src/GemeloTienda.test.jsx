@@ -273,6 +273,23 @@ describe('Gemelo de la Tienda', () => {
     expect(document.activeElement).toBe(fila());
   });
 
+  it('permite alternar la vista compacta sin perder tarjetas ni la cara activa', async () => {
+    await montar();
+    await pulsar('Abrir Góndola central');
+    await pulsar('Cara 2');
+    const mueble = document.querySelector('section[aria-label="Mueble C"]');
+    const antes = fichas('RESMA CARTA')[0];
+    await act(async () => document.querySelector('[aria-label="Capas"]').click());
+    await pulsar('Vista compacta');
+    expect(mueble.classList.contains('is-compacto')).toBe(true);
+    expect(boton('Vista compacta').getAttribute('aria-pressed')).toBe('true');
+    expect(fichas('RESMA CARTA')[0]).toBe(antes);
+    expect(boton('Ranura C2-2-3')).toBeTruthy();
+    await act(async () => document.querySelector('[aria-label="Capas"]').click());
+    await pulsar('Vista compacta');
+    expect(mueble.classList.contains('is-compacto')).toBe(false);
+  });
+
   it('al abrir un mueble el zoom sale desde su bloque del plano', async () => {
     await montar();
     document.querySelector('.gemelo-plano').getBoundingClientRect = rect(0, 0, 1000, 540);

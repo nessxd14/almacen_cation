@@ -49,7 +49,7 @@ export default function BarraAlmacenes({ almacenes, zonaId, enPedido, esAdmin, o
             <input autoFocus value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={40}
               aria-label="Nombre del almacén nuevo" placeholder="Nombre (ej. DEPÓSITO 2)"
               className="h-10 w-52 rounded-lg border px-3 text-[13px]" />
-            <Boton tono="primario" type="submit" disabled={ocupado || !nombre.trim()}>Crear</Boton>
+            <Boton tono="primario" type="submit" disabled={ocupado || !nombre.trim()}>Crear y dibujar superficie</Boton>
             <Boton onClick={cerrar}>Cancelar</Boton>
           </form>
         )}

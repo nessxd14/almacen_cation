@@ -69,7 +69,7 @@ function RanuraTienda({ ranura, seleccion, moviendo, filtro, onRanura, onProduct
 }
 
 export default function MuebleTienda({
-  mueble, cara, origenZoom, editando, ocupado, seleccion, moviendo, filtro,
+  mueble, cara, origenZoom, editando, ocupado, compacto, seleccion, moviendo, filtro,
   onCara, onRanura, onProducto, onEstructura, onEliminar, onEtiquetas, onEditar, onPonerEnPlano,
 }) {
   const lado = ladoDe(mueble, cara);
@@ -77,7 +77,7 @@ export default function MuebleTienda({
   const niveles = [...(lado?.niveles || [])].sort((a, b) => b.nivel - a.nivel);
 
   return (
-    <section className="gd-frente gemelo-acercar" style={{ transformOrigin: origenZoom }} aria-label={`Mueble ${mueble.letra}`}>
+    <section className={`gd-frente gemelo-acercar${compacto ? " is-compacto" : ""}`} style={{ transformOrigin: origenZoom }} aria-label={`Mueble ${mueble.letra}`}>
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1 basis-48">
           <div className="text-[13px] text-slate-500">

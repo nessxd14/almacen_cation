@@ -12,9 +12,9 @@ import Editor from "./Editor";
 import Plano from "./Plano";
 import "./isometrico.css";
 
-export default function Visor({ zona, nombre, muebles, tienda = false, puedeEditar, abrirMueble, selector, capas, filtro = { texto: "" }, mueble, volver, children, estructura, agregar, editarEstructura, recargarMuebles }) {
+export default function Visor({ zona, nombre, muebles, tienda = false, puedeEditar, abrirMueble, selector, capas, filtro = { texto: "" }, mueble, volver, children, estructura, agregar, editarEstructura, recargarMuebles, iniciarEdicion, alCerrarEdicion }) {
   const [estado, cambiar] = useState(null);
-  const [editando, editar] = useState(false);
+  const [edicionManual, editar] = useState(false);
   const [sucio, marcar] = useState(false);
   const [ocupado, guardar] = useState(false);
   const [error, avisar] = useState("");
@@ -23,6 +23,8 @@ export default function Visor({ zona, nombre, muebles, tienda = false, puedeEdit
   const [intento, reintentar] = useState(0);
   const capa = filtro.antiguedad ? "age" : filtro.huecos || filtro.soloDesfases ? "alert" : "normal";
   const plano = useMemo(() => estado && armarPlano(muebles, estado, tienda), [muebles, estado, tienda]);
+  const puedeDibujar = puedeEditar && estado && !estado.pendiente;
+  const editando = puedeDibujar && (edicionManual || iniciarEdicion);
 
   useEffect(() => {
     let vigente = true;
@@ -47,6 +49,7 @@ export default function Visor({ zona, nombre, muebles, tienda = false, puedeEdit
     if (ocupado || (sucio && !window.confirm("¿Descartar los cambios del plano?"))) return;
     if (editando) {
       editar(false);
+      alCerrarEdicion?.();
       marcar(false);
       avisar("");
       despues?.();
@@ -67,6 +70,7 @@ export default function Visor({ zona, nombre, muebles, tienda = false, puedeEdit
       cambiar(conEstructura ? data : { revision: data, muebles: args.p_muebles, superficie: args.p_superficie });
       marcar(false);
       editar(false);
+      alCerrarEdicion?.();
       if (conEstructura) recargarMuebles?.();
     } catch (e) {
       avisar(args.p_altas && e.code === "PGRST202"
@@ -131,7 +135,7 @@ export default function Visor({ zona, nombre, muebles, tienda = false, puedeEdit
         {selector || (!mueble && <h2>{tienda ? "Plano de tienda" : nombre}</h2>)}
         <span className="gd-total">{mueble ? mueble.nombre : plural(muebles.length, "mueble", "muebles")}</span>
         <div className="gd-vistas">
-          {puedeEditar && estado && !estado.pendiente &&
+          {puedeDibujar &&
             <button type="button" onClick={() => editar(true)} aria-label="Editar plano" title="Editar plano">
               <SlidersHorizontal size={16}/><span>Editar plano</span>
             </button>}

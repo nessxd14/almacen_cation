@@ -52,7 +52,7 @@ export default function GemeloDigitalApp() {
   const selector = <SelectorSucursal valor={sucursal} onCambiar={elegir} />;
   if (sucursal === "tienda") {
     return movilTienda ? <TiendaEnCelular selector={<>{selector}<Boton onClick={() => setMovilTienda(false)}>Ver plano</Boton></>} />
-      : <GemeloTienda tablet={modo !== "escritorio"} selector={selector} onCelular={() => setMovilTienda(true)} />;
+      : <GemeloTienda tablet={modo !== "escritorio"} compactoInicial={modo === "celular"} selector={selector} onCelular={() => setMovilTienda(true)} />;
   }
   if (celular) return <GemeloCelular onSalir={() => setCelular(false)} entrada={modo === "celular" && selector}/>;
   return <Gemelo tablet={modo !== "escritorio"} compactoInicial={modo === "celular"}
@@ -68,6 +68,7 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector }) {
 
   const [resumen, setResumen] = useState(null);
   const [zonaElegida, setZonaElegida] = useState(null);
+  const [zonaParaDibujar, setZonaParaDibujar] = useState(null);
   const [zona, setZona] = useState(null);
   const [errorCarga, setErrorCarga] = useState("");
   const [version, setVersion] = useState(0);
@@ -212,6 +213,7 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector }) {
   }
 
   function elegirZona(id) {
+    setZonaParaDibujar(null);
     setZonaElegida(id);
     verPlano();
   }
@@ -459,7 +461,10 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector }) {
 
   async function crearAlmacen(nombre) {
     const { ok, data } = await ejecutar("gemelo_zona_crear", { p_nombre: nombre }, "Almacén creado");
-    if (ok) elegirZona(data);
+    if (ok) {
+      elegirZona(data);
+      setZonaParaDibujar(data);
+    }
     return ok;
   }
 
@@ -628,6 +633,8 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector }) {
           )}
           <Visor key={zonaId} zona={zonaLista?.id} nombre={zonaLista?.codigo} muebles={zonaLista?.muebles || []} recargarMuebles={recargar}
             puedeEditar={esAdmin && zonaLista?.estado === "activo"} abrirMueble={abrirMueble}
+            iniciarEdicion={zonaLista != null && zonaLista.id === zonaParaDibujar}
+            alCerrarEdicion={() => setZonaParaDibujar(null)}
             mueble={mueble} volver={verPlano} filtro={filtro}
             editarEstructura={esAdmin && (id => {
               if (id) abrirMueble(id);
