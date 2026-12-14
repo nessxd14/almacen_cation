@@ -93,12 +93,16 @@
   .rack:is(:hover,:focus-visible,.selected) .halo{opacity:1}
   .rack:is(:hover,:focus-visible,.selected) .badge rect{fill:#205df1;stroke:white}
   .rack:is(:hover,:focus-visible,.selected) .badge text{fill:white}
-  .tools,.scale{position:absolute;bottom:18px;left:20px;display:flex;align-items:center}
-  .tools{box-shadow:0 2px 5px #2b426712;border:1px solid #dbe3ef;border-radius:9px;background:white;overflow:hidden}
+  .map-controls{position:absolute;bottom:18px;left:20px;display:flex;align-items:center;gap:12px}
+  .tools{display:flex;align-items:center;box-shadow:0 2px 5px #2b426712;border:1px solid #dbe3ef;border-radius:9px;background:white;overflow:hidden}
   .tools button{width:36px;height:35px}
   .tools button:hover{background:#eff4ff}
+  .tools button[aria-pressed=true]{background:#e4edff;color:#154ab2}
   .tools button+button{border-left:1px solid var(--line)}
-  .scale{left:141px;height:36px;font-size:12px;color:#53657f}
+  .scale{font-size:12px;color:#53657f}
+  .map.is-mover-vista,.map.is-mover-vista .rack{cursor:grab}
+  .map.is-mover-vista.panning,.map.is-mover-vista.panning .rack{cursor:grabbing}
+  .map.is-mover-vista:focus-visible{outline:2px solid #205df1;outline-offset:2px}
   @media (prefers-reduced-motion:no-preference) {
     .rack {animation:iso-entrada .26s both;animation-delay:calc(var(--order) * 35ms)}
     .halo,.badge rect {transition:opacity .16s,fill .16s}

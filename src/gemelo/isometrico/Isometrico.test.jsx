@@ -98,6 +98,21 @@ it("protege el borrador en un conflicto sin reintentar con otra revisión", asyn
   expect(supabase.rpc).toHaveBeenCalledTimes(2);
 });
 
+it("permite desplazar la vista con el teclado sin editar la superficie", async () => {
+  supabase.rpc.mockResolvedValueOnce({ data: vacio });
+  await abrir(vi.fn());
+  expect(boton("Mover vista")).toBeUndefined();
+  await pulsar("Editar plano");
+  await pulsar("Mover vista");
+  const dibujo = document.querySelector("dialog[open] svg.map");
+  await act(async () => dibujo.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true })));
+  expect(dibujo.style.transform).toContain("translate(30px,0px)");
+  expect(boton("Mover vista").getAttribute("aria-pressed")).toBe("true");
+  expect(boton("Deshacer").disabled).toBe(true);
+  await act(async () => document.querySelector('dialog[open] button[aria-label="Centrar plano"]').click());
+  expect(dibujo.style.transform).toContain("translate(0px,0px)");
+});
+
 it("un lector ve el plano guardado sin herramientas de edición", async () => {
   supabase.rpc.mockResolvedValueOnce({ data: { revision: 4, superficie: { w: 6, d: 8, tiles: {} }, muebles: [] } });
   await abrir(vi.fn(), false);

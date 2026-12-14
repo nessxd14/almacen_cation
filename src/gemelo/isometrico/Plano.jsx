@@ -2,7 +2,7 @@ import {useProjection} from './movimiento'
 import {contents,boxes,sample,sized} from './contenido'
 import {dims,pathKey,models,cellsIn,levels} from './modelo'
 import {memo, useRef, useState} from 'react'
-import {Plus,Minus,Scan} from 'lucide-react'
+import {Plus,Minus,Scan,Hand} from 'lucide-react'
 
 const point = (x,y,z) => [x-y, (x+y)*.45-z]
 const quad = (p,fill,key) => <polygon key={key} points={p.map(v=>point(...v).join(',')).join(' ')} fill={fill} />
@@ -208,6 +208,7 @@ const Floor = memo(function Floor({s,top,edit}){
 export default function Plano({items,store,layer='normal',hover,go,focus,s,top=false,edit,hide=false}) {
   const [zoom,setZoom]=useState(1)
   const [pos,setPos]=useState([0,0])
+  const [moverVista,setMoverVista]=useState(false)
   const drag=useRef(null)
   const w=s.w*20,d=s.d*20
   const scene=useProjection(top,w,d)
@@ -219,22 +220,22 @@ export default function Plano({items,store,layer='normal',hover,go,focus,s,top=f
   }
   const change=v=>{setZoom(Math.max(.75,Math.min(3,v)));if(v<=1)setPos([0,0])}
   function start(e){
-    if(e.button!==0)return
+    if(e.button!==0||drag.current)return
     const svg=e.currentTarget
     svg.querySelector('.projection').getAnimations?.().forEach(a=>a.finish())
     const id=e.target.closest('[data-id]')?.dataset.id
-    if(edit&&!e.shiftKey&&(id||edit.paint||edit.place)){
+    if(edit&&!moverVista&&!e.shiftKey&&(id||edit.paint||edit.place)){
       e.currentTarget.setPointerCapture(e.pointerId)
-      drag.current={editing:true}
+      drag.current={editing:true,pointerId:e.pointerId}
       edit.start(project(e),id,e.target.dataset.handle)
-    }else if(zoom>1){
+    }else if(zoom>1||moverVista){
       svg.classList.add('panning')
-      drag.current={x:e.clientX-pos[0],y:e.clientY-pos[1],origin:pos}
+      drag.current={x:e.clientX-pos[0],y:e.clientY-pos[1],origin:pos,pointerId:e.pointerId}
     }
   }
   function motion(e){
     const a=drag.current
-    if(!a)return
+    if(!a||a.pointerId!==e.pointerId)return
     if(a.editing){edit.motion(project(e));return}
     const p=[e.clientX-a.x,e.clientY-a.y]
     if(!e.currentTarget.hasPointerCapture(e.pointerId)){
@@ -243,19 +244,43 @@ export default function Plano({items,store,layer='normal',hover,go,focus,s,top=f
     }
     setPos(p)
   }
+  function end(e,cancelar=false){
+    const a=drag.current
+    if(!a||a.pointerId!==e.pointerId)return
+    drag.current=null
+    e.currentTarget.classList.remove('panning')
+    if(a.editing){
+      if(cancelar)edit.cancel()
+      else edit.finish()
+    }
+  }
+  function moverConTeclado(e){
+    if(!moverVista||e.currentTarget!==e.target)return
+    const desplazamiento={ArrowLeft:[-30,0],ArrowRight:[30,0],ArrowUp:[0,-30],ArrowDown:[0,30]}[e.key]
+    if(!Array.isArray(desplazamiento))return
+    e.preventDefault()
+    setPos(([x,y])=>[x+desplazamiento[0],y+desplazamiento[1]])
+  }
   return <div className="drawing">
-    <svg ref={scene} className={'map'+(top?' topview':'')} viewBox={box.join(' ')}
+    <svg ref={scene} className={'map'+(top?' topview':'')+(moverVista?' is-mover-vista':'')} viewBox={box.join(' ')}
+      tabIndex={moverVista?0:undefined} onKeyDown={moverConTeclado}
       style={{transform:`translate(${pos[0]}px,${pos[1]}px) scale(${zoom})`,touchAction:edit||zoom>1?'none':'pan-y'}}
       onPointerDown={start} onPointerMove={motion}
-      onPointerUp={e=>{e.currentTarget.classList.remove("panning");if(drag.current?.editing)edit.finish();drag.current=null}}
-      onPointerCancel={e=>{e.currentTarget.classList.remove("panning");if(drag.current?.editing)edit.cancel();drag.current=null}} aria-label="Plano esquemático de muebles">
+      onPointerUp={e=>end(e)} onPointerCancel={e=>end(e,true)} onLostPointerCapture={e=>end(e,true)}
+      onPointerLeave={e=>{if(!e.currentTarget.hasPointerCapture(e.pointerId))end(e,true)}}
+      aria-label="Plano esquemático de muebles">
       <defs><filter id="shadow" x="-30%" y="-40%" width="170%" height="190%"><feGaussianBlur stdDeviation="5"/></filter></defs>
       <g className="projection"><g className="surface"><Floor s={s} top={top} edit={edit?.paint}/></g>
       <g pointerEvents={edit?.paint?'none':'auto'} opacity={edit?.paint?.32:1}>
         {!hide&&items.filter(m=>!m.off).sort((a,b)=>a.x+a.y-b.x-b.y).map((m,index)=><Unit index={index} key={m.id} m={m} store={store} layer={layer} hover={hover} go={go} focus={focus} top={top} editor={!!edit}/>)}
       </g></g>
     </svg>
-    <div className="tools">{[[Plus,'Acercar',()=>change(zoom+.25)],[Minus,'Alejar',()=>change(zoom-.25)],[Scan,'Centrar plano',()=>change(1)]].map(([Icon,label,fn])=><button key={label} aria-label={label} title={label} onClick={fn}><Icon size={17}/></button>)}</div>
-    <span className="scale">{Math.round(zoom*100)}%</span>
+    <div className="map-controls">
+      <div className="tools">
+        {[[Plus,'Acercar',()=>change(zoom+.25)],[Minus,'Alejar',()=>change(zoom-.25)],[Scan,'Centrar plano',()=>change(1)]].map(([Icon,label,fn])=><button key={label} aria-label={label} title={label} onClick={fn}><Icon size={17}/></button>)}
+        {edit&&<button type="button" aria-label="Mover vista" title="Mover vista" aria-pressed={moverVista} onClick={()=>setMoverVista(v=>!v)}><Hand size={17}/></button>}
+      </div>
+      <span className="scale">{Math.round(zoom*100)}%</span>
+    </div>
   </div>
 }
