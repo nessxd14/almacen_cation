@@ -15,6 +15,7 @@ El plano isométrico es la entrada principal de Gemelo digital en Almacén y Tie
 - Los pedidos y ventas directas tienen un recorrido opcional por almacén y mueble. Conserva el número original de cada línea, permite saltar a su ranura y lista por separado los productos sin ubicación.
 - En Almacén, el traslado entre ranuras muestra el origen, el destino y la cantidad antes de confirmar, también en el modo de escaneo móvil. Se puede mover todo, mover una parte o asignar el destino sin cambiar existencias. Una cantidad parcial conserva el saldo restante y la ubicación principal en origen.
 - El modo celular muestra SKU y avisos junto a cada referencia de la ranura. El conteo acepta cantidades decimales y muestra el saldo anterior y el contado antes de confirmar el ajuste. Al volver a la ranura, el foco regresa al control de la referencia seleccionada.
+- En la ficha de Tienda, **Contar esta exhibición** abre el lugar seleccionado y respeta las asignaciones de turno. El conteo por exhibición conserva la cobertura de todos los lugares para revisar el saldo total. **Contar total de Tienda** abre el conteo directo existente para todos sus lugares.
 
 ## Validación pendiente en destino
 

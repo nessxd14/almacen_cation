@@ -58,7 +58,7 @@ export function TotalesTienda({ producto }) {
   );
 }
 
-export function PanelProducto({ producto, ranura, lugares, permisos, ocupado, desdeLista, onVolverRanura, onCerrar, onIr, onMarcar, onRepuesto, onReponer, onContar, onMover, onQuitar, onEtiqueta }) {
+export function PanelProducto({ producto, ranura, lugares, permisos, ocupado, desdeLista, onVolverRanura, onCerrar, onIr, onMarcar, onRepuesto, onReponer, onContar, onContarTotal, onMover, onQuitar, onEtiqueta }) {
   const lugar = lugares.find((l) => l.ranura.id === ranura.id);
   const hueco = lugar?.hueco;
   const edad = nivelAntiguedad(producto.ultimo_conteo_en);
@@ -93,12 +93,13 @@ export function PanelProducto({ producto, ranura, lugares, permisos, ocupado, de
       {permisos.operar && (
         <>
           <Boton tono="primario" disabled={ocupado} onClick={onReponer}><Truck size={15} aria-hidden="true" />Pedir reposición al almacén</Boton>
-          <div className="grid grid-cols-3 gap-2">
-            <Boton disabled={ocupado} onClick={onContar}><ClipboardCheck size={15} aria-hidden="true" />Conteo</Boton>
+          <Boton disabled={ocupado} onClick={onContar}><ClipboardCheck size={15} aria-hidden="true" />Contar esta exhibición</Boton>
+          <div className="grid grid-cols-2 gap-2">
             <Boton disabled={ocupado} onClick={onMover}><ArrowRightLeft size={15} aria-hidden="true" />Mover</Boton>
             <Boton tono="peligro" disabled={ocupado} onClick={onQuitar}>Quitar</Boton>
           </div>
-          <p className="text-[11px] text-slate-500">«Conteo en tienda» cuenta el total de la tienda (todos sus lugares). Mover y quitar no cambian el stock.</p>
+          <Boton disabled={ocupado} onClick={onContarTotal}>Contar total de Tienda</Boton>
+          <p className="text-[11px] text-slate-500">Mover y quitar no cambian el stock.</p>
         </>
       )}
     </div>

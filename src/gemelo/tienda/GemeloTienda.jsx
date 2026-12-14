@@ -353,7 +353,14 @@ export default function GemeloTienda({ tablet, compactoInicial = false, selector
       }} onCerrar={cerrarSeleccion} onIr={irA}
       onMarcar={() => marcar()} onRepuesto={repuesto} onMover={empezarMover} onQuitar={quitar}
       onReponer={() => abrirDialogo({ tipo: "reponer", producto: productoSel })}
-      onContar={() => abrirDialogo({ tipo: "conteo", producto: productoSel })} onEtiqueta={imprimirRanura} />
+      onContar={() => {
+        cerrarVentana();
+        setPanelConteo({
+          productoId: productoSel.id,
+          lugar: { muebleId: ranuraSel.mueble.id, codigo: ranuraSel.codigo },
+        });
+      }}
+      onContarTotal={() => abrirDialogo({ tipo: "conteo", producto: productoSel })} onEtiqueta={imprimirRanura} />
   ) : ranuraSel ? (
     <PanelRanuraTienda ranura={ranuraSel} permisos={permisos} ocupado={ocupado} onCerrar={cerrarSeleccion}
       enfocarProducto={seleccion.enfocarProducto}

@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import GemeloDigitalApp from './GemeloDigitalApp';
 
-const db = vi.hoisted(() => ({ rpcs: [], rol: 'admin', huecoResma: true, conteosSugeridos: false, planoDisponible: false }));
+const db = vi.hoisted(() => ({ rpcs: [], rol: 'admin', huecoResma: true, conteosSugeridos: false, planoDisponible: false, puedeContarExhibicion: null }));
 
 const producto = (id, nombre, extra = {}) => ({
   id, nombre, sku: `SKU-${id}`, tipo: 'producto', unidad_base: 'unidad', imagen_miniatura_url: null,
@@ -55,14 +55,19 @@ function responder(nombre) {
         { asignacion_id: 1, nombre: 'RESMA CARTA', codigo: 'A-1-1', motivo: 'antiguo' },
       ],
     } : { pendientes: 0, lugares: [] };
-    case 'tienda_conteo_lugares': return [
+    case 'tienda_conteo_lugares': return db.puedeContarExhibicion != null ? [
+      { asignacion_id: 31, producto_id: 1, nombre: 'RESMA CARTA', mueble_id: 10, mueble: 'A', codigo: 'A-0-2', puede_contar: db.puedeContarExhibicion, total_sistema: 34, conteo_id: 4, cantidad: 19, contado_en: '2026-12-14', actor_nombre: 'Rita' },
+      { asignacion_id: 32, producto_id: 1, nombre: 'RESMA CARTA', mueble_id: 20, mueble: 'C', codigo: 'C2-2-3', puede_contar: false, total_sistema: 34 },
+    ] : [
       { asignacion_id: 1, producto_id: 1, nombre: 'RESMA CARTA', mueble: 'A', codigo: 'A-1-1', puede_contar: true, conteo_id: 9, antiguo: db.conteosSugeridos },
       ...(db.conteosSugeridos ? [
         { asignacion_id: 2, producto_id: 1, nombre: 'RESMA CARTA', mueble: 'C', codigo: 'C1-0-1', puede_contar: true },
         { asignacion_id: 3, producto_id: 1, nombre: 'RESMA CARTA', mueble: 'D', codigo: 'D-0-1', puede_contar: false },
       ] : []),
     ];
-    case 'tienda_conteo_mueble_revisar': return { estado: 'CONFIRMAR', sistema: 34, contado: 32, revision: 25 };
+    case 'tienda_conteo_mueble_revisar': return db.puedeContarExhibicion != null
+      ? { estado: 'INCOMPLETO', mensaje: 'Aún falta un lugar por contar.' }
+      : { estado: 'CONFIRMAR', sistema: 34, contado: 32, revision: 25 };
     case 'tienda_gemelo': return gemelo();
     case 'crear_solicitud_traslado': return 42;
     case 'tienda_conteo_registrar': return { resultado: 'AJUSTE', sistema: 34, contado: 30, kardex_id: 9 };
@@ -105,7 +110,7 @@ const panel = () => document.querySelector('aside[aria-label="Detalle"]');
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-  db.rpcs = []; db.huecoResma = true; db.conteosSugeridos = false; db.planoDisponible = false;
+  db.rpcs = []; db.huecoResma = true; db.conteosSugeridos = false; db.planoDisponible = false; db.puedeContarExhibicion = null;
   window.localStorage.setItem('gemelo.sucursal', 'tienda');
   window.happyDOM.setViewport({ width: 1400, height: 900 });
   contenedor = document.createElement('div');
@@ -376,11 +381,42 @@ describe('Gemelo de la Tienda', () => {
     expect(document.body.textContent).toContain('Solicitud de traslado TR-0042 enviada al almacén');
   });
 
-  it('el conteo en tienda manda lo contado y el saldo que se vio', async () => {
+  it('cuenta la exhibición elegida y mantiene la cobertura del producto en toda Tienda', async () => {
+    db.puedeContarExhibicion = true;
     await montar('reponedor');
     await pulsar('Abrir Pared izquierda');
     await pulsar(fichas('RESMA CARTA')[0]);
-    await pulsar(boton('Conteo', panel()));
+    await pulsar(boton('Contar esta exhibición', panel()));
+    const conteo = () => document.querySelector('[aria-label="Conteo por mueble"]');
+    await vi.waitFor(() => expect(conteo()?.textContent).toContain('Conteo 1 de 1 · RESMA CARTA · A-0-2'));
+    expect(llamadas('tienda_conteo_lugares')[0].args).toEqual({ p_producto: 1 });
+    expect(conteo().querySelectorAll('input[type="number"]')).toHaveLength(1);
+    expect(conteo().textContent).toContain('Suma parcial · 1 de 2 lugares');
+    await escribir(conteo().querySelector('input[type="number"]'), '0');
+    await pulsar(boton('Registrar conteo', conteo()));
+    expect(llamadas('tienda_conteo_lugar_registrar')[0].args).toEqual({ p_asignacion: 31, p_cantidad: 0 });
+    expect(llamadas('tienda_conteo_mueble_revisar')[0].args).toEqual({ p_producto: 1, p_revision: null });
+    expect(llamadas('tienda_conteo_registrar')).toHaveLength(0);
+    await pulsar('Volver a Tienda');
+    expect(panel().textContent).toContain('RESMA CARTA');
+    expect(panel().textContent).toContain('A-0-2');
+  });
+
+  it('explica si el lugar seleccionado está fuera de la asignación de conteo', async () => {
+    db.puedeContarExhibicion = false;
+    await montar('reponedor');
+    await pulsar('Abrir Pared izquierda');
+    await pulsar(fichas('RESMA CARTA')[0]);
+    await pulsar(boton('Contar esta exhibición', panel()));
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Este lugar está fuera de tu asignación de conteo.'));
+    expect(boton('Registrar conteo')).toBeUndefined();
+  });
+
+  it('el conteo directo del total manda lo contado y el saldo que se vio', async () => {
+    await montar('reponedor');
+    await pulsar('Abrir Pared izquierda');
+    await pulsar(fichas('RESMA CARTA')[0]);
+    await pulsar(boton('Contar total de Tienda', panel()));
     const dialogo = document.querySelector('dialog');
     await escribir(dialogo.querySelector('input'), '30');
     await pulsar(boton('Registrar conteo', dialogo));

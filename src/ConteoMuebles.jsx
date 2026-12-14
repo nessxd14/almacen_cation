@@ -34,7 +34,15 @@ function PanelConteoMuebles({ productoId=null, editable=false, supervision=false
    if (!vivo) return;
    const actuales = data ?? [];
    setLugares(actuales);
-   if (editable && (entrada?.asignacionId != null || entrada?.sugeridos)) {
+   if (editable && entrada?.lugar) {
+    const { muebleId, codigo } = entrada.lugar;
+    const lugar = actuales.find(l => l.mueble_id === muebleId && l.codigo === codigo);
+    setRegistrado(null);
+    setSesion(lugar?.puede_contar ? { ids: [lugar.asignacion_id], indice: 0 } : null);
+    if (!lugar?.puede_contar) setAviso(lugar
+     ? "Este lugar está fuera de tu asignación de conteo."
+     : "El producto ya no se exhibe en la ranura seleccionada.");
+   } else if (editable && (entrada?.asignacionId != null || entrada?.sugeridos)) {
     const pendientes = ordenarPendientes(actuales);
     const lugaresIniciales = entrada.sugeridos ? pendientes : pendientes.filter(l => l.asignacion_id === entrada.asignacionId);
     setRegistrado(null);

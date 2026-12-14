@@ -9,12 +9,12 @@ export default function SeccionConteo({ selector, onVolver, entrada }) {
   const supervision = ["admin", "gerente", "almacenero"].includes(usuario?.rol);
   return <div className="gemelo flex flex-col gap-4">
     <header className="gemelo-panel flex flex-wrap items-center gap-3 p-3">
-      {selector}<Boton onClick={onVolver}>Volver a Tienda</Boton><h1>Conteo</h1>
+      {selector}<Boton onClick={onVolver}>Volver a Tienda</Boton><h1>{entrada?.lugar ? "Conteo de exhibición" : "Conteo"}</h1>
     </header>
     <div className="gemelo-panel p-4">
       <Suspense fallback={<p role="status">Cargando conteo...</p>}>
         <ConteoMuebles buscable sugerencias editable={["admin", "reponedor"].includes(usuario?.rol)}
-          supervision={supervision} entrada={entrada} />
+          supervision={supervision} productoId={entrada?.productoId} entrada={entrada} />
       </Suspense>
     </div>
   </div>;
