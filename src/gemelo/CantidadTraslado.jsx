@@ -2,7 +2,7 @@ import { useState } from "react";
 import { conUnidad } from "../lib/gemelo";
 import { Boton } from "./ui";
 
-export default function CantidadTraslado({ nombre, saldo, unidad, destino, ocupado, onMover, onCancelar, textoCancelar = "Cancelar" }) {
+export default function CantidadTraslado({ nombre, saldo, unidad, origen, destino, ocupado, onMover, onCancelar, accion = "Mover", textoCancelar = "Cancelar" }) {
   const [texto, setTexto] = useState(String(saldo));
   const [soloAsignar, setSoloAsignar] = useState(false);
   const cantidad = Number(texto);
@@ -10,7 +10,7 @@ export default function CantidadTraslado({ nombre, saldo, unidad, destino, ocupa
     && (cantidad === saldo || (cantidad > 0 && cantidad < saldo));
 
   return <div className="flex flex-col gap-3" aria-label="Confirmar destino">
-    <p className="text-sm">¿Mover {nombre} ({conUnidad(saldo, unidad)}) a {destino}?</p>
+    <p className="text-sm">¿{accion} {nombre} ({conUnidad(saldo, unidad)}){origen && ` desde ${origen}`} a {destino}?</p>
     {saldo > 0 && <label className="grid gap-1 text-sm">Unidades a colocar
       <input value={texto} min="0" max={saldo} step="any" type="number" inputMode="decimal"
         disabled={ocupado || soloAsignar} onChange={e => setTexto(e.target.value)}
@@ -24,7 +24,7 @@ export default function CantidadTraslado({ nombre, saldo, unidad, destino, ocupa
     <div className="flex flex-wrap gap-2">
       <Boton tono="primario" disabled={ocupado || (!valida && !soloAsignar)}
         onClick={() => onMover(soloAsignar ? 0 : cantidad, soloAsignar)}>
-        {soloAsignar ? "Asignar destino" : "Mover"}
+        {soloAsignar ? "Asignar destino" : accion}
       </Boton>
       <Boton disabled={ocupado} onClick={onCancelar}>{textoCancelar}</Boton>
     </div>

@@ -220,7 +220,7 @@ describe('ubicación principal y ranura bloqueada', () => {
 });
 
 describe('Por ubicar', () => {
-  it('«Colocar» pasa a mover y la ranura tocada recibe la caja', async () => {
+  it('«Colocar» permite confirmar una parte del saldo en la ranura elegida', async () => {
     await montar({ rol: 'almacenero' });
     expect(texto()).toContain('Reordenamiento · 25% ubicado');
     await pulsar(botonCon('Por ubicar: 1 caja'));
@@ -229,17 +229,47 @@ describe('Por ubicar', () => {
     expect(texto()).toContain('Moviendo LAPIZ desde Por ubicar — toca la ranura destino');
     await pulsar('Abrir mueble A');
     await pulsar('Ranura A-0-3');
-    expect(llamadas('gemelo_colocar')[0].args).toEqual({ p_producto_id: 12, p_ubicacion_destino: 102, p_cantidad_base: 6 });
+    const dialogo = () => document.querySelector('dialog[aria-label="Confirmar destino"]');
+    expect(dialogo().textContent).toContain('desde Por ubicar a HUECO · A-0-3');
+    await pulsar(boton('Elegir otro destino', dialogo()));
+    expect(llamadas('gemelo_colocar')).toHaveLength(0);
+    await pulsar('Ranura A-0-3');
+    const input = dialogo().querySelector('input[type="number"]');
+    const fijarValor = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+    await act(async () => { fijarValor.call(input, '2.5'); input.dispatchEvent(new Event('input', { bubbles: true })); });
+    await pulsar(boton('Colocar', dialogo()));
+    expect(llamadas('gemelo_colocar')[0].args).toEqual({ p_producto_id: 12, p_ubicacion_destino: 102, p_cantidad_base: 2.5 });
   });
 
-  it('desde una ranura coloca directamente', async () => {
+  it('desde una ranura permite revisar la caja y confirmar todo el saldo', async () => {
     await montar();
     await pulsar('Abrir mueble A');
     await pulsar('Ranura A-0-3');
     await pulsar('+ Agregar caja a esta ranura');
     expect(document.querySelector('dialog').textContent).toContain('Elegir caja para HUECO · A-0-3');
-    await pulsar('Colocar aquí');
-    expect(llamadas('gemelo_colocar')[0].args).toEqual({ p_producto_id: 12, p_ubicacion_destino: 102, p_cantidad_base: 6 });
+    const dialogo = document.querySelector('dialog');
+    await pulsar(botonCon('LAPIZ', dialogo));
+    expect(llamadas('gemelo_colocar')).toHaveLength(0);
+    expect(dialogo.querySelector('input[type="number"]').value).toBe('6');
+    db.errores.gemelo_colocar = 'Cambió el saldo en Por ubicar.';
+    await pulsar('Colocar en HUECO · A-0-3');
+    expect(dialogo.querySelector('[role="alert"]').textContent).toBe('Cambió el saldo en Por ubicar.');
+    expect(dialogo.querySelector('input[type="number"]').value).toBe('6');
+    delete db.errores.gemelo_colocar;
+    await pulsar('Colocar en HUECO · A-0-3');
+    expect(llamadas('gemelo_colocar')).toHaveLength(2);
+    expect(llamadas('gemelo_colocar')[1].args).toEqual({ p_producto_id: 12, p_ubicacion_destino: 102, p_cantidad_base: 6 });
+  });
+
+  it('desde Por ubicar permite asignar la ranura sin trasladar saldo', async () => {
+    await montar({ rol: 'almacenero' });
+    await pulsar(botonCon('Por ubicar: 1 caja'));
+    await pulsar(boton('Colocar', document.querySelector('dialog')));
+    await pulsar('Abrir mueble A');
+    await pulsar('Ranura A-0-3');
+    await pulsar(document.querySelector('dialog input[type="checkbox"]'));
+    await pulsar('Asignar destino');
+    expect(llamadas('gemelo_colocar')[0].args).toEqual({ p_producto_id: 12, p_ubicacion_destino: 102, p_cantidad_base: 0 });
   });
 
   it('avisa cuando no queda nada', async () => {
