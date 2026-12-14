@@ -377,17 +377,28 @@ describe('celular', () => {
     expect(boton('+ Colocar caja aquí')).toBeTruthy();
   });
 
-  it('contar: «Conteo correcto» o «Ajustar al conteo»', async () => {
+  it('revisa una cantidad decimal en la caja elegida antes de ajustar y devuelve el foco', async () => {
     await montar({ rol: 'almacenero', ancho: 390 });
     await pulsar('Modo celular');
     await escanear('GEMELO:U:100');
-    await pulsar('Contar');
+    const tarjeta = () => [...contenedor.querySelectorAll('main article')].find(a => a.textContent.includes('SKU-8'));
+    await pulsar(boton('Contar', tarjeta()));
     expect(boton('Conteo correcto')).toBeTruthy();
-    await pulsar('−10');
+    const input = contenedor.querySelector('input[aria-label="Cantidad contada"]');
+    const valor = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+    await act(async () => { valor.call(input, '3.125'); input.dispatchEvent(new Event('input', { bubbles: true })); });
     expect(boton('Conteo correcto')).toBeUndefined();
-    expect(texto()).toContain('Se registrará como ajuste de −10 unidades.');
     await pulsar('Ajustar al conteo');
-    expect(llamadas('gemelo_conteo_registrar')[0].args).toEqual({ p_producto_id: 7, p_ubicacion_id: 100, p_contado_base: 30, p_sistema_visto: 40 });
+    const revision = () => document.querySelector('dialog[aria-label="Revisar diferencia"][open]');
+    expect(revision().textContent).toContain('CUADERNO · A-0-1');
+    expect(llamadas('gemelo_conteo_registrar')).toHaveLength(0);
+    await pulsar(boton('Cancelar', revision()));
+    expect(input.value).toBe('3.125');
+    expect(llamadas('gemelo_conteo_registrar')).toHaveLength(0);
+    await pulsar('Ajustar al conteo');
+    await pulsar(boton('Confirmar ajuste', revision()));
+    expect(llamadas('gemelo_conteo_registrar')[0].args).toEqual({ p_producto_id: 8, p_ubicacion_id: 100, p_contado_base: 3.125, p_sistema_visto: 3 });
+    expect(document.activeElement).toBe(boton('Contar', tarjeta()));
     expect(texto()).toContain('+ Colocar caja aquí');
   });
 

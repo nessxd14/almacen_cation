@@ -14,6 +14,7 @@ El plano isométrico es la entrada principal de Gemelo digital en Almacén y Tie
 - **Modo edición** y **Editar plano** abren el editor isométrico. Desde **Sin colocar** puedes abrir la lista o comenzar a ubicar los muebles pendientes. El plano isométrico y el porcentual guardan sus posiciones de forma independiente y consumen el mismo inventario. En Tienda, los administradores acceden al plano porcentual mediante **Administrar estructura → Distribución histórica (%)**.
 - Los pedidos y ventas directas tienen un recorrido opcional por almacén y mueble. Conserva el número original de cada línea, permite saltar a su ranura y lista por separado los productos sin ubicación.
 - En Almacén, el traslado entre ranuras muestra el origen, el destino y la cantidad antes de confirmar, también en el modo de escaneo móvil. Se puede mover todo, mover una parte o asignar el destino sin cambiar existencias. Una cantidad parcial conserva el saldo restante y la ubicación principal en origen.
+- El modo celular muestra SKU y avisos junto a cada referencia de la ranura. El conteo acepta cantidades decimales y muestra el saldo anterior y el contado antes de confirmar el ajuste. Al volver a la ranura, el foco regresa al control de la referencia seleccionada.
 
 ## Validación pendiente en destino
 

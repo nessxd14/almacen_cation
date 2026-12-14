@@ -5,11 +5,12 @@ import Historial from "./Historial";
 import ParaContarHoy from "./ParaContarHoy";
 import CantidadTraslado from "./CantidadTraslado";
 import { prepararTraslado } from "./trasladoRanura";
-import { Aviso, Boton } from "./ui";
+import { animarOperacion } from "./isometrico/movimiento";
+import { Aviso, Boton, Confirmar } from "./ui";
 import { usePantallaCompleta } from "./usePantallaCompleta";
 import { useUsuarioActual } from "../lib/useAuth";
 import {
-  COLOR_ANTIGUEDAD, buscarRanura, cantidad, completo, conSigno, conUnidad, leerCodigo, nivelAntiguedad,
+  COLOR_ANTIGUEDAD, buscarRanura, cantidad, completo, conUnidad, leerCodigo, nivelAntiguedad,
   nombreUnidad, plural, rpc, textoAntiguedad,
 } from "../lib/gemelo";
 import "../gemelo.css";
@@ -40,10 +41,15 @@ const Pie = ({ children }) => <div className="gemelo-pie">{children}</div>;
 
 function Contar({ caja, codigo, ocupado, onGuardar }) {
   const sistema = Number(caja.cantidad_base);
-  const [valor, setValor] = useState(Math.max(0, sistema));
-  const diferencia = Number((valor - sistema).toFixed(3));
-  const paso = (d) => setValor((v) => Math.max(0, Number((v + d).toFixed(3))));
+  const [valor, setValor] = useState(String(Math.max(0, sistema)));
+  const [revisando, revisar] = useState(false);
+  const contado = Number(valor);
+  const valido = valor.trim() !== "" && Number.isFinite(contado) && contado >= 0;
+  const diferencia = valido ? contado - sistema : null;
+  const paso = (d) => setValor(String(Math.max(0, Number(((valido ? contado : 0) + d).toPrecision(15)))));
   const unidad = caja.unidad_base;
+  const enUnidad = (n) => `${n.toLocaleString("es-BO", { maximumFractionDigits: 20 })} ${nombreUnidad(unidad, n)}`;
+  const ajuste = diferencia ? `${diferencia < 0 ? "−" : "+"}${enUnidad(Number(Math.abs(diferencia).toPrecision(10)))}` : "";
   return (
     <>
       <div>
@@ -54,7 +60,9 @@ function Contar({ caja, codigo, ocupado, onGuardar }) {
         <p className="text-sm font-semibold">¿{/^\S*(a|ad)s?(\s|$)/i.test(unidad || "unidad") ? "Cuántas" : "Cuántos"} {nombreUnidad(unidad)} hay en la caja?</p>
         <div className="flex items-center gap-4">
           <Boton className="gemelo-paso" aria-label="Restar uno" onClick={() => paso(-1)}>−</Boton>
-          <output aria-label="Cantidad contada" className="gemelo-numero min-w-24 text-center text-[72px] leading-none">{cantidad(valor)}</output>
+          <input aria-label="Cantidad contada" type="number" inputMode="decimal" min="0" step="any"
+            value={valor} onChange={e => setValor(e.target.value)} disabled={ocupado}
+            className="gemelo-numero h-14 w-32 rounded-lg border text-center text-3xl [appearance:textfield]" />
           <Boton className="gemelo-paso" aria-label="Sumar uno" onClick={() => paso(1)}>+</Boton>
         </div>
         <div className="flex gap-3">
@@ -62,23 +70,26 @@ function Contar({ caja, codigo, ocupado, onGuardar }) {
           <Boton className="min-h-12 w-24" onClick={() => paso(10)}>+10</Boton>
         </div>
       </div>
-      <div className="flex justify-between text-sm"><span className="text-slate-500">Según sistema</span><b>{conUnidad(sistema, unidad)}</b></div>
+      <div className="flex justify-between text-sm"><span className="text-slate-500">Según sistema</span><b>{enUnidad(sistema)}</b></div>
       <div className="flex justify-between text-sm">
         <span className="text-slate-500">Diferencia</span>
         <b className={diferencia === 0 ? "text-emerald-700" : "text-orange-700"}>
-          {diferencia === 0 ? "Cuadra" : `${conSigno(diferencia)} ${nombreUnidad(unidad, diferencia)}`}
+          {diferencia === null ? "—" : diferencia === 0 ? "Cuadra" : ajuste}
         </b>
       </div>
       <Pie>
-        {diferencia === 0 ? (
-          <Boton tono="primario" className={GRANDE} disabled={ocupado} onClick={() => onGuardar(valor, sistema)}>Conteo correcto</Boton>
+        {diferencia === 0 || diferencia === null ? (
+          <Boton tono="primario" className={GRANDE} disabled={ocupado || !valido} onClick={() => onGuardar(contado, sistema)}>Conteo correcto</Boton>
         ) : (
           <>
-            <Boton tono="naranja" className={GRANDE} disabled={ocupado} onClick={() => onGuardar(valor, sistema)}>Ajustar al conteo</Boton>
-            <span className="text-center text-xs text-slate-500">Se registrará como ajuste de {conSigno(diferencia)} {nombreUnidad(unidad, diferencia)}.</span>
+            <Boton tono="naranja" className={GRANDE} disabled={ocupado} onClick={() => revisar(true)}>Ajustar al conteo</Boton>
+            <span className="text-center text-xs text-slate-500">Se registrará como ajuste de {ajuste}.</span>
           </>
         )}
       </Pie>
+      {revisando && <Confirmar titulo="Revisar diferencia" accion="Confirmar ajuste" tono="naranja"
+        texto={`${caja.nombre} · ${codigo}. El saldo pasará de ${enUnidad(sistema)} a ${enUnidad(contado)}. El ajuste quedará registrado a tu nombre.`}
+        onCerrar={() => revisar(false)} onConfirmar={() => onGuardar(contado, sistema)} />}
     </>
   );
 }
@@ -168,6 +179,11 @@ export default function GemeloCelular({ onSalir, entrada }) {
   }, [version, avisar]);
 
   const { ubicacionId } = paso;
+  const ranuraContada = paso.conteoFinalizado ? ubicacionId : null;
+  useEffect(() => {
+    if (ranuraContada != null) animarOperacion(ranuraContada, { conteo: true });
+  }, [ranuraContada]);
+
   useEffect(() => {
     if (ubicacionId == null) return undefined;
     let vigente = true;
@@ -188,8 +204,12 @@ export default function GemeloCelular({ onSalir, entrada }) {
   const etiqueta = listo ? completo(listo.zona.codigo, ranura.codigo) : "";
   const caja = ranura?.cajas.find((c) => c.producto_id === paso.productoId);
 
-  const abrirRanura = (id) => { setHistorial(false); setDestino(null); setPaso({ id: "ranura", ubicacionId: id }); };
-  const volver = () => (paso.id === "ranura" ? setPaso({ id: "inicio" }) : abrirRanura(ubicacionId));
+  const abrirRanura = (id, anterior, conteoFinalizado = false) => {
+    setHistorial(false);
+    setDestino(null);
+    setPaso({ id: "ranura", ubicacionId: id, anterior, conteoFinalizado });
+  };
+  const volver = () => (paso.id === "ranura" ? setPaso({ id: "inicio" }) : abrirRanura(ubicacionId, paso));
 
   async function ejecutar(nombre, args, mensaje) {
     if (enCurso.current) return;
@@ -198,10 +218,10 @@ export default function GemeloCelular({ onSalir, entrada }) {
     try {
       await rpc(nombre, args);
       avisar(mensaje);
-      abrirRanura(ubicacionId);
+      abrirRanura(ubicacionId, paso, nombre === "gemelo_conteo_registrar");
     } catch (e) {
       avisar(e.message, "error");
-      if (e.cambio) abrirRanura(ubicacionId);
+      if (e.cambio) abrirRanura(ubicacionId, paso);
     } finally {
       enCurso.current = false;
       setOcupado(false);
@@ -289,7 +309,9 @@ export default function GemeloCelular({ onSalir, entrada }) {
               </div>
             )}
             {ranura.cajas.map((c) => (
-              <article key={c.producto_id} className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3">
+              <article key={c.producto_id}
+                data-ranura-gemelo={ranuraContada != null && paso.anterior.productoId === c.producto_id ? ubicacionId : undefined}
+                className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3">
                 <div className="flex items-center gap-3">
                   <span className="gemelo-carton h-14 w-[72px]">
                     <span className={`gemelo-etiqueta ${c.tipo === "libro" ? "is-libro" : ""}`}>
@@ -298,7 +320,9 @@ export default function GemeloCelular({ onSalir, entrada }) {
                   </span>
                   <div className="min-w-0">
                     <div className="text-sm font-bold leading-snug text-slate-800">{c.nombre}</div>
+                    {c.sku_interno && <div className="text-xs text-slate-500">{c.sku_interno}</div>}
                     <div className="text-xs text-slate-500">{conUnidad(c.cantidad_base, c.unidad_base)}</div>
+                    {c.conteo_pendiente && <div className="text-xs font-semibold text-orange-700">Desfase pendiente</div>}
                     <div className={`text-xs font-semibold ${COLOR_ANTIGUEDAD[nivelAntiguedad(c.ultimo_conteo_en)]}`}>
                       {textoAntiguedad(c.ultimo_conteo_en)}
                     </div>
@@ -306,8 +330,12 @@ export default function GemeloCelular({ onSalir, entrada }) {
                 </div>
                 {puedeOperar && (
                   <div className="flex gap-2">
-                    <Boton tono="primario" className="min-h-12 flex-1" onClick={() => setPaso({ id: "contar", ubicacionId, productoId: c.producto_id })}>Contar</Boton>
-                    <Boton className="min-h-12 flex-1" onClick={() => { setDestino(null); setPaso({ id: "mover", ubicacionId, productoId: c.producto_id }); }}>Mover</Boton>
+                    <Boton tono="primario" className="min-h-12 flex-1"
+                      autoFocus={paso.anterior?.id === "contar" && paso.anterior.productoId === c.producto_id}
+                      onClick={() => setPaso({ id: "contar", ubicacionId, productoId: c.producto_id })}>Contar</Boton>
+                    <Boton className="min-h-12 flex-1"
+                      autoFocus={paso.anterior?.id === "mover" && paso.anterior.productoId === c.producto_id}
+                      onClick={() => { setDestino(null); setPaso({ id: "mover", ubicacionId, productoId: c.producto_id }); }}>Mover</Boton>
                   </div>
                 )}
               </article>
