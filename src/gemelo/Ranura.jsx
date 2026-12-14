@@ -14,19 +14,22 @@ export default function Ranura({ ranura, compacto, seleccion, moviendo, filtro, 
     ranura.bloqueo_motivo && "is-bloqueada",
   ].filter(Boolean).join(" ");
 
-  const grupo = ranura.cajas.map(producto => ({
-    producto, alert: Boolean(producto.conteo_pendiente), days: diasDesde(producto.ultimo_conteo_en) ?? Infinity,
-  }));
+  const grupo = ranura.cajas.map(producto => {
+    const marca = filtro.pedido?.get(`${ranura.ubicacion_id}:${producto.producto_id}`);
+    return {
+      producto, marca, match: filtro.pedido ? marca != null : resalte(producto, filtro),
+      alert: Boolean(producto.conteo_pendiente), days: diasDesde(producto.ultimo_conteo_en) ?? Infinity,
+    };
+  });
   const { visible } = sample(grupo, filtro.antiguedad ? "age" : "normal");
   return (
     <div className={clases} data-ranura-gemelo={ranura.ubicacion_id} data-compartida={grupo.length > 1 ? '' : undefined} style={{ minHeight: compacto ? 74 : 108 }}>
-      {visible.map(({producto: caja}, i) => {
-        const marca = filtro.pedido?.get(`${ranura.ubicacion_id}:${caja.producto_id}`);
+      {visible.map(({producto: caja, marca, match}, i) => {
         return (
           <Caja key={caja.producto_id} caja={caja} codigo={ranura.codigo} compacto={compacto} retraso={i * 70}
             seleccionada={seleccion?.ubicacionId === ranura.ubicacion_id && seleccion.productoId === caja.producto_id}
             moviendo={moviendo?.origen === ranura.ubicacion_id && moviendo.productoId === caja.producto_id}
-            resaltada={filtro.pedido ? marca != null : resalte(caja, filtro)}
+            resaltada={match}
             marca={marca} edad={filtro.antiguedad ? nivelAntiguedad(caja.ultimo_conteo_en) : null}
             onClick={(e) => (moviendo ? onRanura(ranura, e) : onCaja(ranura, caja, e))} />
         );

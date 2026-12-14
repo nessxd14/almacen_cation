@@ -1,7 +1,8 @@
 import ResumenRanura from "../ResumenRanura";
 import { sample } from "../isometrico/contenido";
 import { diasDesde } from "../../lib/gemelo";
-import { MapPin, Pencil, QrCode } from "lucide-react";
+import { useState } from "react";
+import { BookOpen, MapPin, Package, Pencil, QrCode } from "lucide-react";
 import { Boton } from "../ui";
 import { abreviaturaUnidad, cantidad, nivelAntiguedad, plural } from "../../lib/gemelo";
 import {
@@ -9,10 +10,12 @@ import {
 } from "../../lib/tienda";
 
 
-function Ficha({ producto, ranura, seleccion, moviendo, filtro, retraso, onClick }) {
+function Ficha({ producto, ranura, seleccion, moviendo, filtro, hallado, compacto, retraso, onClick }) {
+  const [fotosFallidas, setFotosFallidas] = useState([]);
   const estado = estadoMinimo(producto);
-  const buscando = filtro.texto.trim();
-  const hallado = buscando ? coincideTexto(producto, buscando) : filtro.huecos ? Boolean(producto.hueco) : null;
+  const buscando = Boolean(filtro.texto.trim());
+  const foto = [producto.imagen_miniatura_url, producto.imagen_url].find(url => url && !fotosFallidas.includes(url));
+  const IconoProducto = producto.tipo === "libro" ? BookOpen : Package;
   const seleccionada = seleccion?.ranuraId === ranura.id && seleccion.productoId === producto.id;
   const enMovimiento = moviendo?.productoId === producto.id && moviendo.desde === ranura.id;
   const clases = [
@@ -35,6 +38,10 @@ function Ficha({ producto, ranura, seleccion, moviendo, filtro, retraso, onClick
     <button type="button" className={clases} aria-label={etiqueta} title={etiqueta} aria-pressed={seleccionada || undefined}
       style={{ animationDelay: `${retraso}ms` }} onClick={onClick}>
       <span className="gemelo-ficha-franja" style={{ background: colorTipo(producto) }} />
+      {!compacto && <span className="gemelo-ficha-imagen" aria-hidden="true">
+        {foto ? <img src={foto} alt="" loading="lazy" decoding="async" onError={() => setFotosFallidas(actual => [...actual, foto])} />
+          : <IconoProducto size={19} strokeWidth={1.5} style={{ color: colorTipo(producto) }} />}
+      </span>}
       <span className="gemelo-ficha-nombre">{producto.nombre}</span>
       <span className="gemelo-ficha-total">{total}</span>
       {producto.hueco && <span className="gemelo-ficha-aviso" aria-hidden="true">Se acaba</span>}
@@ -42,7 +49,7 @@ function Ficha({ producto, ranura, seleccion, moviendo, filtro, retraso, onClick
   );
 }
 
-function RanuraTienda({ ranura, seleccion, moviendo, filtro, onRanura, onProducto }) {
+function RanuraTienda({ ranura, seleccion, moviendo, filtro, compacto, onRanura, onProducto }) {
   const seleccionada = seleccion?.ranuraId === ranura.id && seleccion.productoId == null;
   const destino = moviendo && !ranura.bloqueo_motivo;
   const clases = [
@@ -52,14 +59,17 @@ function RanuraTienda({ ranura, seleccion, moviendo, filtro, onRanura, onProduct
     destino && "is-destino",
     ranura.bloqueo_motivo && "is-bloqueada",
   ].filter(Boolean).join(" ");
+  const buscando = filtro.texto.trim();
   const grupo = ranura.productos.map(producto => ({
-    producto, alert: Boolean(producto.hueco), days: diasDesde(producto.ultimo_conteo_en) ?? Infinity,
+    producto, match: buscando ? coincideTexto(producto, buscando) : filtro.huecos ? Boolean(producto.hueco) : null,
+    alert: Boolean(producto.hueco), days: diasDesde(producto.ultimo_conteo_en) ?? Infinity,
   }));
   const { visible } = sample(grupo, filtro.antiguedad ? "age" : "normal");
   return (
     <div className={clases} data-ranura-gemelo={ranura.id} data-compartida={grupo.length > 1 ? '' : undefined}>
-      {visible.map(({producto: p}, i) => (
-        <Ficha key={p.id} producto={p} ranura={ranura} seleccion={seleccion} moviendo={moviendo} filtro={filtro} retraso={i * 60}
+      {visible.map(({producto: p, match}, i) => (
+        <Ficha key={p.id} producto={p} ranura={ranura} seleccion={seleccion} moviendo={moviendo}
+          filtro={filtro} hallado={match} compacto={compacto} retraso={i * 60}
           onClick={(e) => (moviendo ? onRanura(ranura, e) : onProducto(ranura, p, e))} />
       ))}
       <ResumenRanura codigo={ranura.codigo} bloqueo={ranura.bloqueo_motivo} total={grupo.length} visibles={visible.length}
@@ -124,7 +134,8 @@ export default function MuebleTienda({
                     style={{ gridTemplateColumns: `repeat(${nivel.ranuras.length}, minmax(92px, 1fr))` }}>
                     {nivel.ranuras.map((r) => (
                       <RanuraTienda key={r.id} ranura={{ ...r, cara: lado.cara, nivel: nivel.nivel, mueble }}
-                        seleccion={seleccion} moviendo={moviendo} filtro={filtro} onRanura={onRanura} onProducto={onProducto} />
+                        seleccion={seleccion} moviendo={moviendo} filtro={filtro} compacto={compacto}
+                        onRanura={onRanura} onProducto={onProducto} />
                     ))}
                   </div>
                   {editando && (

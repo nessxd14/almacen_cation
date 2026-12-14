@@ -39,9 +39,9 @@ const teal=['#6edaca','#219e95','#12726e']
 const shelves=['estante','rack','libros','gondola','vitrina','pared','exhibidor']
 function Fixture({m,store,layer}){
   const w=m.w*20,d=m.d*20,h=m.h*.4,t=m.type
-  const industrial=t==='rack',lib=t==='libros',glassCase=t==='vitrina',wall=t==='pared',step=t==='exhibidor',double=t==='gondola'
+  const industrial=t==='rack',lib=t==='libros',glassCase=t==='vitrina',wall=t==='pared',step=t==='exhibidor',gondola=t==='gondola'
+  const twoFaces=m.caras===2
   const beam=industrial?blue:lib?wood:glassCase?metal:step?teal:white
-  const rows=levels(m,1),pitch=h/Math.max(1,rows.length)
   function goods(c,x,y,z,W,D,H,i){
     if(!c?.p)return null
     const color=layer==='age'?c.days>30?shop[2]:c.days>7?orange:shop[1]:c.alert?orange:store?shop[(i+m.id.charCodeAt(0))%4]:kraft[i%4]
@@ -94,39 +94,40 @@ function Fixture({m,store,layer}){
       {block(7,d*.48,h+4,w*.25,13,3,white)}
     </>:m.cells.slice(0,6).map((c,i)=><g key={i}>{load(c,(i%3)*w/3+3,5+Math.floor(i/3)*d/2,h+4,w/3-6,d/2-8,9,i)}</g>)}
   </>
-  const start=double?d*.45:0
-  return shelves.includes(t)&&<>
-    {series(3,j=>block(j*(w-3)/2,0,0,3,3,h,metal))}
-    {(lib||wall||double)&&block(0,start,0,w,3,h,lib?wood:white)}
-    {wall&&series(9,i=>block(0,3,i*h/10,w,1,1,metal))}
-    {double&&<>
-      {block(0,0,1,w,start,4,white)}
-      {m.cells.filter(c=>c.face===2&&c.p).slice(0,5).map((c,j)=><g key={c.uid}>{load(c,j*w/5+1,2,h-19,w/5-3,start-3,11,j)}</g>)}
-      {block(0,0,h-23,w,start,4,white)}
-    </>}
-    {[...rows].reverse().map((level,n)=>{
-      const cs=cellsIn(m,1,level),z=n*pitch,width=(w-4)/cs.length
-      const depth=step?d*(rows.length-n)/rows.length:d-start
-      return <g key={n}>
+  function drawShelves(face,start,sideDepth){
+    const rows=levels(m,face),pitch=h/Math.max(1,rows.length)
+    return <g data-cara={face}>{[...rows].reverse().map((level,n)=>{
+      const cs=cellsIn(m,face,level),z=n*pitch,width=(w-4)/cs.length
+      const depth=step?sideDepth*(rows.length-n)/rows.length:sideDepth
+      const margin=Math.min(1,width/4)
+      return <g key={level} data-nivel={level}>
         {block(0,start,z+1,w,depth,Math.min(3,pitch*.17),beam)}
         {cs.map((base,j)=>{
           const group=boxes(base)
           const c=(layer==='age'?group.sort((a,b)=>b.days-a.days)[0]:group.find(a=>a.alert))||base
           const x=2+j*width,H=Math.min(pitch*.79,pitch*(.56+((n*2+j)%4)*.07))
-          return <g key={c.uid}>
-            {load(base,x+1,start+depth*.11,z+pitch*.19+1,width-2,depth*.81,group.length>1?pitch*.72:H,n*2+j)}
+          return <g key={c.uid} data-codigo-ranura={base.code}>
+            {load(base,x+margin,start+depth*.11,z+pitch*.19+1,width-2*margin,depth*.81,group.length>1?pitch*.72:H,n*2+j)}
             {group.length===1&&c.alert&&layer!=='age'&&<g transform={`translate(${point(x+width/2,start+depth,z+pitch*.48)})`}><circle r="5" fill="white"/><text y="3.4" fontSize="10" fontWeight="900" textAnchor="middle" fill="#d04705">!</text></g>}
           </g>
         })}
         {block(0,start+depth-2,z,w,2,3,beam)}
         {series(cs.length,j=>block(2+width*(j+.33),start+depth,z+.5,width*.33,.3,1.5,white))}
       </g>
-    })}
+    })}</g>
+  }
+  const start=twoFaces?d*.45:0
+  return shelves.includes(t)&&<>
+    {twoFaces&&drawShelves(2,0,start)}
+    {series(3,j=>block(j*(w-3)/2,0,0,3,3,h,metal))}
+    {(lib||wall||gondola||twoFaces)&&block(0,start,0,w,3,h,lib?wood:white)}
+    {wall&&series(9,i=>block(0,3,i*h/10,w,1,1,metal))}
+    {drawShelves(1,start,d-start)}
     {industrial&&<>
       {quad([[w,1,6],[w,1,9],[w,d,h-6],[w,d,h-9]],'#516d8f')}
       {quad([[w,d,6],[w,d,9],[w,1,h-6],[w,1,h-9]],'#516d8f')}
     </>}
-    {!(step||wall||double)&&series(industrial?3:2,i=>{
+    {!(step||wall||gondola)&&series(industrial?3:2,i=>{
       const x=i*(w-3)/(industrial?2:1)
       return <>{block(x,lib?0:d-3,0,3,lib?d:4,h,lib?wood:metal)}
         {industrial&&block(x-.4,d-3,0,4,4,5,orange)}</>
@@ -134,7 +135,7 @@ function Fixture({m,store,layer}){
     {glassCase&&<>{block(2,1,3,w-4,d-1,h-4,glass)}
       {series(2,i=>quad([[w*.27+6*i,d,4],[w*.29+6*i,d,4],[w*.6+6*i,d,h-1],[w*.58+6*i,d,h-1]],'#ffffff88'))}
       {block(0,0,h,w,d,3,metal)}{block(2,2,h+3,w-4,d-4,1,glass)}</>}
-    {(lib||wall||double)&&block(0,0,h,w,wall?5:d,3,lib?wood:wall?teal:blue)}
+    {(lib||wall||gondola)&&block(0,0,h,w,wall?5:d,3,lib?wood:wall?teal:blue)}
     {wall&&block(0,3,h-4,w,3,5,teal)}
   </>
 }

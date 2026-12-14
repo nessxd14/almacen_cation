@@ -24,6 +24,8 @@ it("conserva los seis productos de la ranura y solo envía geometría y el ID re
   expect(grupo).toHaveLength(6);
   const { visible, extra } = sample(grupo, "normal");
   expect(visible[0].alert).toBe(true);
+  expect(sample(grupo.map((producto, i) => ({ ...producto, match: i === 4 })), "normal").visible[0].uid)
+    .toBe(grupo[4].uid);
   expect(extra).toBe(3);
   const args = parametros(9, 3, plano);
   expect(args.p_muebles).toEqual([{ id: 572, x: 2, y: 2, w: 8, d: 2, h: 220, type: "rack", turn: false, off: false }]);
@@ -101,6 +103,22 @@ it("un lector ve el plano guardado sin herramientas de edición", async () => {
   await abrir(vi.fn(), false);
   expect(document.body.textContent).toContain("12 m²");
   expect(boton("Editar plano")).toBeUndefined();
+});
+
+it("dibuja los niveles y ranuras reales de ambas caras del mueble", async () => {
+  const mueble = {
+    id: 20, letra: "G", tipo: "gondola", caras: 2, plano: { x: 20, y: 20, w: 30, h: 20 },
+    lados: [1, 2].map(cara => ({ cara, niveles: [0, 1].map(nivel => ({ nivel, ranuras: [
+      { id: cara * 100 + nivel, ranura: 1, codigo: `G${cara}-${nivel}-1`, productos: [{ id: 7 }] },
+    ] })) })),
+  };
+  supabase.rpc.mockResolvedValueOnce({ data: vacio });
+  await act(async () => root.render(<Visor zona={9} nombre="Tienda" tienda muebles={[mueble]} abrirMueble={vi.fn()} />));
+  for (const cara of [1, 2]) {
+    const caraDibujada = document.querySelector(`svg g[data-cara="${cara}"]`);
+    expect([...caraDibujada.querySelectorAll("[data-codigo-ranura]")].map(r => r.dataset.codigoRanura))
+      .toEqual([`G${cara}-0-1`, `G${cara}-1-1`]);
+  }
 });
 
 it("permite abrir la lista o reubicar el primer mueble sin posición", async () => {

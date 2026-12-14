@@ -3,7 +3,8 @@ export const contents=slots=>slots.flatMap(a=>[a,...(a.more||[])])
 export const boxes=a=>a?.p?[a,...(a.more||[])]:[]
 export function sample(rows,layer){
   const priority=a=>layer==='age'?a.days:Number(a.alert)
-  const ordered=[...rows].sort((a,b)=>priority(b)-priority(a))
+  const matching=a=>Number(Boolean(a.match))
+  const ordered=[...rows].sort((a,b)=>matching(b)-matching(a)||priority(b)-priority(a))
   const visible=ordered.slice(0,rows.length>4?3:4)
   return {visible,extra:rows.length-visible.length}
 }

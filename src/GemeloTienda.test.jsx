@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import GemeloDigitalApp from './GemeloDigitalApp';
 
-const db = vi.hoisted(() => ({ rpcs: [], rol: 'admin', huecoResma: true, conteosSugeridos: false, planoDisponible: false, puedeContarExhibicion: null }));
+const db = vi.hoisted(() => ({ rpcs: [], rol: 'admin', huecoResma: true, conteosSugeridos: false, planoDisponible: false, puedeContarExhibicion: null, ranuraCompartida: false }));
 
 const producto = (id, nombre, extra = {}) => ({
   id, nombre, sku: `SKU-${id}`, tipo: 'producto', unidad_base: 'unidad', imagen_miniatura_url: null,
@@ -19,12 +19,16 @@ const ranura = (id, n, codigo, productos, extra = {}) => ({ id, ranura: n, codig
 
 function gemelo() {
   const hueco = db.huecoResma ? { por: 'Vico', en: '2026-12-09T10:00:00Z' } : null;
+  const adicionales = db.ranuraCompartida ? Array.from({ length: 6 }, (_, i) => producto(23 + i, 'PAPEL ' + i, {
+    imagen_miniatura_url: '/test/miniatura.png',
+    imagen_url: '/test/foto.png',
+  })) : [];
   return {
     sucursal_id: 2, almacen_sucursal_id: 1, zona_id: 90, piso_ubicacion_id: 70,
     muebles: [
       {
         id: 10, letra: 'A', nombre: 'Pared izquierda', tipo: 'pared', caras: 1, plano: { x: 2, y: 4, w: 30, h: 8 }, cara1_nota: null, cara2_nota: null,
-        lados: [{ cara: 1, niveles: [{ nivel: 0, ranuras: [ranura(1, 1, 'A-0-1', [colores]), ranura(2, 2, 'A-0-2', [resma(), libro])] }] }],
+        lados: [{ cara: 1, niveles: [{ nivel: 0, ranuras: [ranura(1, 1, 'A-0-1', [colores]), ranura(2, 2, 'A-0-2', [resma(), libro, ...adicionales])] }] }],
       },
       {
         id: 20, letra: 'C', nombre: 'Góndola central', tipo: 'gondola', caras: 2, plano: { x: 40, y: 30, w: 24, h: 16 }, cara1_nota: null, cara2_nota: null,
@@ -111,6 +115,7 @@ const panel = () => document.querySelector('aside[aria-label="Detalle"]');
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   db.rpcs = []; db.huecoResma = true; db.conteosSugeridos = false; db.planoDisponible = false; db.puedeContarExhibicion = null;
+  db.ranuraCompartida = false;
   window.localStorage.setItem('gemelo.sucursal', 'tienda');
   window.happyDOM.setViewport({ width: 1400, height: 900 });
   contenedor = document.createElement('div');
@@ -307,6 +312,26 @@ describe('Gemelo de la Tienda', () => {
     await act(async () => document.querySelector('[aria-label="Capas"]').click());
     await pulsar('Vista compacta');
     expect(mueble.classList.contains('is-compacto')).toBe(false);
+  });
+
+  it('muestra la foto de un producto de una ranura saturada al buscar su SKU', async () => {
+    db.ranuraCompartida = true;
+    await montar();
+    await pulsar('Abrir Pared izquierda');
+    const ranura = contenedor.querySelector('[data-ranura-gemelo="2"]');
+    expect(ranura.textContent).toContain('+5');
+    expect(fichas('PAPEL 5')).toHaveLength(0);
+    await escribir(contenedor.querySelector('input[aria-label="¿Dónde está…?"]'), 'SKU-28');
+    const tarjeta = fichas('PAPEL 5')[0];
+    expect(tarjeta.classList.contains('is-hallada')).toBe(true);
+    expect(tarjeta.querySelector('img').getAttribute('src')).toBe('/test/miniatura.png');
+    await act(async () => tarjeta.querySelector('img').dispatchEvent(new Event('error')));
+    expect(tarjeta.querySelector('img').getAttribute('src')).toBe('/test/foto.png');
+    await act(async () => tarjeta.querySelector('img').dispatchEvent(new Event('error')));
+    expect(tarjeta.querySelector('.gemelo-ficha-imagen svg')).toBeTruthy();
+    expect(ranura.textContent).toContain('+5');
+    await pulsar(tarjeta);
+    expect(panel().textContent).toContain('PAPEL 5');
   });
 
   it('al abrir un mueble el zoom sale desde su bloque del plano', async () => {
