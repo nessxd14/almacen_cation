@@ -122,14 +122,22 @@ describe('antigüedad del conteo', () => {
     await montar();
     await pulsar('Antigüedad del conteo');
     expect(texto()).toContain('1 caja atrasada en HUECO');
+    const leyenda = contenedor.querySelector('.gd-leyenda');
+    expect(leyenda.getAttribute('aria-label')).toBe('Antigüedad del último conteo');
+    expect(leyenda.textContent).toContain('Más de 30 días o nunca');
+    await pulsar('Planta');
+    expect(contenedor.querySelector('[data-id="A"] [data-antiguedad="vieja"]')).toBeTruthy();
     await pulsar('Lista de muebles');
     expect(contenedor.querySelector('.gemelo-celda.is-edad-vieja')).toBeTruthy();
     await pulsar('Abrir mueble A');
     expect(cajaDe('RESMA CARTA').classList.contains('is-edad-reciente')).toBe(true);
     expect(cajaDe('CUADERNO').classList.contains('is-edad-vieja')).toBe(true);
     await pulsar(botonCon('Desfases ('));
-    expect(texto()).not.toContain('Último conteo:');
+    expect(leyenda.getAttribute('aria-label')).toBe('Leyenda de ocupación');
+    expect(leyenda.textContent).not.toContain('Más de 30 días o nunca');
     expect(cajaDe('CUADERNO').classList.contains('is-edad-vieja')).toBe(false);
+    await pulsar('Ocupación');
+    expect(boton('Ocupación').getAttribute('aria-pressed')).toBe('true');
   });
 
   it('«Para contar hoy» respeta el orden recibido y salta a la caja', async () => {

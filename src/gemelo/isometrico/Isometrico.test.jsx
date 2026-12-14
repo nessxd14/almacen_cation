@@ -162,6 +162,23 @@ it("un lector ve el plano guardado sin herramientas de edición", async () => {
   expect(boton("Editar plano")).toBeUndefined();
 });
 
+it("colorea la planta por el conteo más antiguo de cada mueble", async () => {
+  const fecha = dias => new Date(Date.now() - dias * 86400000).toISOString();
+  const muebles = [[fecha(4)], [fecha(12)], [fecha(1), null], []].map((fechas, i) => ({
+    id: i + 1, letra: "ABCD"[i], niveles: [{ nivel: 0, ranuras: [{
+      ubicacion_id: i + 20, ranura: 1,
+      cajas: fechas.map((ultimo_conteo_en, n) => ({ producto_id: n + 1, ultimo_conteo_en })),
+    }] }],
+  }));
+  supabase.rpc.mockResolvedValueOnce({ data: vacio });
+  await act(async () => root.render(<Visor zona={9} nombre="Prueba" muebles={muebles} abrirMueble={vi.fn()}
+    filtro={{ texto: "", antiguedad: true }} />));
+  await pulsar("Planta");
+  const tramo = letra => document.querySelector(`[data-id="${letra}"] [data-antiguedad]`).dataset.antiguedad;
+  expect(["A", "B", "C", "D"].map(tramo)).toEqual(["reciente", "media", "vieja", "vacia"]);
+  expect(document.querySelector('[data-id="C"]').getAttribute("aria-description")).toBe("1 caja atrasada");
+});
+
 it("dibuja los niveles y ranuras reales de ambas caras del mueble", async () => {
   const mueble = {
     id: 20, letra: "G", tipo: "gondola", caras: 2, plano: { x: 20, y: 20, w: 30, h: 20 },

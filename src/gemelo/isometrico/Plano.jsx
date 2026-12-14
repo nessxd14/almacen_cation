@@ -3,6 +3,7 @@ import {contents,boxes,sample,sized} from './contenido'
 import {dims,pathKey,models,cellsIn,levels} from './modelo'
 import {memo, useRef, useState} from 'react'
 import {Plus,Minus,Scan,Hand} from 'lucide-react'
+import {DIAS_CONTEO_ATRASADO,DIAS_CONTEO_RECIENTE,plural} from '../../lib/gemelo'
 
 const point = (x,y,z) => [x-y, (x+y)*.45-z]
 const quad = (p,fill,key) => <polygon key={key} points={p.map(v=>point(...v).join(',')).join(' ')} fill={fill} />
@@ -14,6 +15,8 @@ const kraft = [
   ['#ffdfaf','#ecb576','#c48549'],['#f3c88f','#daa063','#a66d3c']
 ]
 const shop = [blue,['#7edac5','#3aaf9d','#248574'],['#f6b2ac','#e0797d','#aa535d'],['#ffe195','#ffb73a','#dc802b']]
+const coloresConteo={reciente:shop[1],media:orange,vieja:shop[2]}
+const tramoConteo=dias=>dias>DIAS_CONTEO_ATRASADO?'vieja':dias>DIAS_CONTEO_RECIENTE?'media':'reciente'
 function block(x,y,z,w,d,h,colors,key) {
   const X=x+w,Y=y+d,Z=z+h
   return <g key={key}>
@@ -44,7 +47,7 @@ function Fixture({m,store,layer}){
   const beam=industrial?blue:lib?wood:glassCase?metal:step?teal:white
   function goods(c,x,y,z,W,D,H,i){
     if(!c?.p)return null
-    const color=layer==='age'?c.days>30?shop[2]:c.days>7?orange:shop[1]:c.alert?orange:store?shop[(i+m.id.charCodeAt(0))%4]:kraft[i%4]
+    const color=layer==='age'?coloresConteo[tramoConteo(c.days)]:c.alert?orange:store?shop[(i+m.id.charCodeAt(0))%4]:kraft[i%4]
     if(!store&&W>9&&H>7){
       const f=sized(c.p)
       return carton(x+W*(1-f)/2,y+D*(1-f),z,W*f,D*f,H*f,color)
@@ -62,7 +65,7 @@ function Fixture({m,store,layer}){
     return <g data-shared={base.code}>
       {visible.map((a,j)=>{
         const h=step*.96,dx=x+j%2*part,dz=z+Math.floor(j/2)*step
-        const color=layer==='age'?a.days>30?shop[2]:a.days>7?orange:shop[1]:a.alert?orange:store?shop[(i+j)%4]:kraft[(i+j)%4]
+        const color=layer==='age'?coloresConteo[tramoConteo(a.days)]:a.alert?orange:store?shop[(i+j)%4]:kraft[(i+j)%4]
         const f=store?.95:sized(a.p)
         const width=part*f,height=h*f
         const left=dx+(part-width)/2
@@ -153,7 +156,13 @@ export function MiniMueble({ tipo }) {
 
 function Unit({m,store,layer,hover,focus,go,top,editor,index}){
   const [w,d]=dims(m).map(a=>a*20),x=m.x*20,y=m.y*20
-  const num=contents(m.cells).filter(c=>layer==='age'?c.days>30:c.alert).length
+  const productos=contents(m.cells).filter(c=>c.p)
+  const porConteo=layer==='age'
+  const num=productos.filter(c=>porConteo?c.days>DIAS_CONTEO_ATRASADO:c.alert).length
+  const dias=porConteo&&productos.length?productos.reduce((mayor,c)=>Math.max(mayor,c.days),0):null
+  const tramo=dias===null?null:tramoConteo(dias)
+  const colorPlanta=porConteo?(tramo?coloresConteo[tramo][0]:'#edf3fb'):null
+  const atrasadas=store?plural(num,'exhibición atrasada','exhibiciones atrasadas'):plural(num,'caja atrasada','cajas atrasadas')
   const faded=(layer==='alert'&&!num)||(focus&&!focus.includes(m.id))
   const selected=hover===m.id||focus?.includes(m.id)
   const [tx,ty]=top?[x,y]:point(x,y,0)
@@ -161,9 +170,11 @@ function Unit({m,store,layer,hover,focus,go,top,editor,index}){
   return <g transform={`translate(${tx} ${ty})`} className={'rack'+(selected?' selected':'')+(focus?(selected?' is-hallado':' is-atenuado'):'')}
     style={{'--order':Math.min(index,7)}} opacity={faded?.32:1} role="button" tabIndex={0} data-id={m.id} data-gd-mueble={m.dbId}
     aria-label={editor ? 'Editar mueble '+m.id : 'Abrir '+(store ? m.name : 'mueble '+m.id)}
+    aria-description={porConteo&&num?atrasadas:undefined}
     onClick={e=>{if(!editor)go(m,e.currentTarget)}} onKeyDown={e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();go(m,e.currentTarget)}}}>
     <title>{m.id} · {models[m.type][0]} · {m.name} · {m.cells.length} ranuras</title>
-    {top?<><rect x="1" y="1" width={w-2} height={d-2} rx="3" fill={selected?'#97c1ff':'#b6cfea'} stroke="#406690"/>
+    {top?<><rect x="1" y="1" width={w-2} height={d-2} rx="3" fill={colorPlanta??(selected?'#97c1ff':'#b6cfea')} stroke="#406690"
+      data-antiguedad={porConteo?(tramo??'vacia'):undefined}/>
       {series(Math.max(1,Math.floor(w/20)),i=><path d={`M${i*20+4} 4v${d-8}`} stroke="white"/>)}
       {editor&&<rect data-handle="size" x={w-10} y={d-10} width="11" height="11" rx="2" stroke="#fff" fill="#2563eb" style={{cursor:'nwse-resize'}}/>}
     </>:<>

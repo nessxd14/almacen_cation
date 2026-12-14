@@ -653,20 +653,6 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector, fullscreen }) {
         <Boton disabled={ocupado} onClick={() => setSesionConteo(null)}>Terminar sesión de conteo</Boton>
       </div>}
       {pedido && <BannerPedido pedido={pedido} onCerrar={cerrarPedido} onRecorrido={() => setRecorrido(true)} />}
-      {capa === "antiguedad" && (
-        <div className="gemelo-panel gemelo-aparecer flex flex-wrap items-center gap-x-4 gap-y-1 px-3.5 py-2 text-xs text-slate-600">
-          <span className="font-semibold">Último conteo:</span>
-          <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-3 rounded-sm bg-green-600" />hasta 7 días</span>
-          <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-3 rounded-sm bg-amber-500" />8 a 30 días</span>
-          <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-3 rounded-sm bg-red-600" />más de 30 días o nunca</span>
-          {zonaLista && (
-            <span className="ml-auto font-semibold text-red-700">
-              {plural(atrasadasDe(zonaLista), "caja atrasada", "cajas atrasadas")} en {zonaLista.codigo}
-            </span>
-          )}
-        </div>
-      )}
-
       {errorCarga && <div role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{errorCarga}</div>}
 
       <div className="gd-cuerpo">
@@ -684,6 +670,8 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector, fullscreen }) {
           )}
           <Visor key={zonaId} zona={zonaLista?.id} nombre={zonaLista?.codigo} muebles={zonaLista?.muebles || []} recargarMuebles={recargar}
             fullscreen={fullscreen}
+            detalleAntiguedad={capa === "antiguedad" && zonaLista &&
+              `${plural(atrasadasDe(zonaLista), "caja atrasada", "cajas atrasadas")} en ${zonaLista.codigo}`}
             puedeEditar={esAdmin && zonaLista?.estado === "activo"} abrirMueble={abrirMueble}
             iniciarEdicion={zonaLista != null && zonaLista.id === zonaEnEdicion}
             alAbrirEdicion={prepararEdicionPlano} alCerrarEdicion={() => setZonaEnEdicion(null)}
@@ -705,6 +693,7 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector, fullscreen }) {
               <Boton onClick={() => setEditando(false)}>Terminar edición</Boton>
             </div>}
             capas={<>
+          <Boton tono={capa === null ? "activo" : "neutro"} aria-pressed={capa === null} onClick={() => setCapa(null)}>Ocupación</Boton>
           <Boton tono={capa === "desfases" ? "activo" : "neutro"} aria-pressed={capa === "desfases"}
             onClick={() => setCapa((v) => (v === "desfases" ? null : "desfases"))}>
             <span className="h-2 w-2 rounded-full bg-orange-500" />Desfases ({desfases})

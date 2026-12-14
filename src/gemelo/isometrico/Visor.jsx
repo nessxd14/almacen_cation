@@ -12,7 +12,7 @@ import Editor from "./Editor";
 import Plano from "./Plano";
 import "./isometrico.css";
 
-export default function Visor({ zona, nombre, muebles, tienda = false, puedeEditar, abrirMueble, selector, capas, filtro = { texto: "" }, mueble, volver, children, estructura, agregar, editarEstructura, recargarMuebles, iniciarEdicion, alAbrirEdicion, alCerrarEdicion, fullscreen }) {
+export default function Visor({ zona, nombre, muebles, tienda = false, puedeEditar, abrirMueble, selector, capas, detalleAntiguedad, filtro = { texto: "" }, mueble, volver, children, estructura, agregar, editarEstructura, recargarMuebles, iniciarEdicion, alAbrirEdicion, alCerrarEdicion, fullscreen }) {
   const actividad = useContext(ActividadContext);
   const [estado, cambiar] = useState(null);
   const [edicionManual, editar] = useState(false);
@@ -33,6 +33,7 @@ export default function Visor({ zona, nombre, muebles, tienda = false, puedeEdit
   const botonLista = useRef(null);
   const focoPendiente = useRef(null);
   const capa = filtro.antiguedad ? "age" : filtro.huecos || filtro.soloDesfases ? "alert" : "normal";
+  const nombreCapa = capa === "age" ? "Antigüedad" : capa === "alert" ? (tienda ? "Huecos" : "Desfases") : "Capas";
   const plano = useMemo(() => estado && armarPlano(muebles, estado, tienda), [muebles, estado, tienda]);
   const puedeDibujar = puedeEditar && estado && !estado.pendiente;
   const edicionAbierta = puedeEditar && (edicionManual || iniciarEdicion);
@@ -207,7 +208,8 @@ export default function Visor({ zona, nombre, muebles, tienda = false, puedeEdit
               <SlidersHorizontal size={16}/><span>{etiquetaEditor}</span>
             </button>}
           {capas && <Menu clase={capa !== "normal" ? "gd-activo" : ""} etiqueta="Capas"
-            titulo={<><Layers size={17}/><span>Capas</span><ChevronDown size={14}/></>}>{capas}</Menu>}
+            descripcion={capa !== "normal" ? `Capa activa: ${nombreCapa}` : undefined}
+            titulo={<><Layers size={17}/><span>{nombreCapa}</span><ChevronDown size={14}/></>}>{capas}</Menu>}
           {!mueble && !verLista && <button type="button" aria-label={planta ? "Isométrico" : "Planta"}
             title={planta ? "Cambiar a isométrico" : "Cambiar a planta"} onClick={() => verPlanta(!planta)}>
             {planta ? <Grid2x2 size={18}/> : <Box size={18}/>}
@@ -236,8 +238,15 @@ export default function Visor({ zona, nombre, muebles, tienda = false, puedeEdit
           </div>
         </>}
       </>)}
-      <footer className="gd-leyenda">
-        <span>{tienda ? "Exhibición" : "Con cajas"}</span><span>Vacía</span><span>{tienda ? "Hueco" : "Desfase"}</span>
+      <footer className="gd-leyenda" aria-label={capa === "age" ? "Antigüedad del último conteo" : "Leyenda de ocupación"}>
+        {capa === "age" ? <>
+          <span data-estado="reciente">Hasta 7 días</span><span data-estado="media">8 a 30 días</span>
+          <span data-estado="vieja">Más de 30 días o nunca</span><span data-estado="vacia">Vacía</span>
+          {detalleAntiguedad && <b>{detalleAntiguedad}</b>}
+        </> : <>
+          <span data-estado="ocupada">{tienda ? "Exhibición" : "Con cajas"}</span><span data-estado="vacia">Vacía</span>
+          <span data-estado="aviso">{tienda ? "Hueco" : "Desfase"}</span>
+        </>}
         {!mueble && plano && <small><Info size={13}/>{area(plano.s)/4} m² · {estado.revision ? "Plano esquemático" : "Distribución sugerida"}</small>}
       </footer>
     </section>

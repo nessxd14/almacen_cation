@@ -66,8 +66,11 @@
 .gd-leyenda {display:flex;flex-wrap:wrap;align-items:center;gap:16px;border-top:1px solid var(--line);min-height:48px;padding:9px 18px;color:var(--gd-muted);font-size:12px}
 .gd-leyenda span,.gd-leyenda small {display:inline-flex;align-items:center;gap:6px}
 .gd-leyenda span::before {content:"";width:10px;height:10px;border-radius:3px;background:#dca46b}
-.gd-leyenda span:nth-child(2)::before {background:#edf3fb;border:1px solid #b2c3dd}
-.gd-leyenda span:nth-child(3)::before {background:#f57a26}
+.gd-leyenda [data-estado=vacia]::before {background:#edf3fb;border:1px solid #b2c3dd}
+.gd-leyenda [data-estado=aviso]::before {background:#f57a26}
+.gd-leyenda [data-estado=reciente]::before {background:#3aaf9d}
+.gd-leyenda [data-estado=media]::before {background:#f57622}
+.gd-leyenda [data-estado=vieja]::before {background:#e24855}
 .gd-leyenda small {margin-left:auto;font-size:11px}
 .gd-detalle {padding:20px;max-height:calc(100dvh - 155px);overflow:auto}
 .gd-resumen {display:grid;gap:9px;border-bottom:1px solid var(--line);padding-bottom:16px}

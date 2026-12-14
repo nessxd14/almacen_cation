@@ -521,15 +521,6 @@ export default function GemeloTienda({ tablet, compactoInicial = false, selector
       </div>}
       {panelAsignaciones && <AsignacionesTienda onCerrar={() => setPanelAsignaciones(false)} />}
 
-      {capa === "antiguedad" && (
-        <div className="gemelo-panel gemelo-aparecer flex flex-wrap items-center gap-x-4 gap-y-1 px-3.5 py-2 text-xs text-slate-600">
-          <span className="font-semibold">Último conteo en tienda:</span>
-          <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-3 rounded-sm bg-green-600" />hasta 7 días</span>
-          <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-3 rounded-sm bg-amber-500" />8 a 30 días</span>
-          <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-3 rounded-sm bg-red-600" />más de 30 días o nunca</span>
-        </div>
-      )}
-
       {errorCarga && <div role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{errorCarga}</div>}
 
       <div className="gd-cuerpo">
@@ -564,6 +555,7 @@ export default function GemeloTienda({ tablet, compactoInicial = false, selector
               <Boton onClick={() => setEditando(false)}>Terminar edición</Boton>
             </div>}
             capas={<>
+          <Boton tono={capa === null ? "activo" : "neutro"} aria-pressed={capa === null} onClick={() => setCapa(null)}>Ocupación</Boton>
           <Boton tono={capa === "huecos" ? "activo" : "neutro"} aria-pressed={capa === "huecos"}
             onClick={() => setCapa((v) => (v === "huecos" ? null : "huecos"))}>
             <span className="h-2 w-2 rounded-full bg-orange-500" />Huecos ({huecos})

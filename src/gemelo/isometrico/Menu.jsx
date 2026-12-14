@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-export default function Menu({ titulo, etiqueta, children, clase = "" }) {
+export default function Menu({ titulo, etiqueta, descripcion, children, clase = "" }) {
   const ref = useRef(null);
   useEffect(() => {
     const nodo = ref.current;
@@ -24,7 +24,7 @@ export default function Menu({ titulo, etiqueta, children, clase = "" }) {
     };
   }, []);
   return <details ref={ref} className={"gd-menu " + clase}>
-    <summary aria-label={etiqueta} title={etiqueta}>{titulo}</summary>
+    <summary aria-label={etiqueta} aria-description={descripcion} title={descripcion ?? etiqueta}>{titulo}</summary>
     <div className="gd-opciones" onClick={e => {
       if (e.target.closest("button") && !e.target.closest("[data-mantener]")) ref.current.open = false;
     }}>{children}</div>
