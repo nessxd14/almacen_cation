@@ -384,8 +384,8 @@ export default function GemeloTienda({ tablet, compactoInicial = false, selector
       onDesbloquear={() => ejecutar("tienda_ranura_desbloquear", { p_ranura_id: ranuraSel.id }, "Ranura desbloqueada")} />
   ) : (
     <>
-      {!mueble && <Ocupacion muebles={muebles} tienda alertas={huecos} onAbrir={abrirMueble}
-        onAlertas={() => setCapa(capa === "huecos" ? null : "huecos")} />}
+      <Ocupacion muebles={mueble ? [mueble] : muebles} tienda titulo={mueble && `Resumen del mueble ${mueble.letra}`}
+        onAbrirRanura={({ ubicacionId, productoId }) => irA({ id: ubicacionId }, productoId)} />
       <div className="gd-datos-tienda" aria-label="Resumen de la tienda">
         <span><b className="gemelo-numero text-lg text-slate-800">{exhibidos}</b> <span className="text-slate-500">exhibidos</span></span>
         <span><b className="gemelo-numero text-lg text-orange-700">{datos.para_reponer.length}</b> <span className="text-slate-500">para reponer</span></span>

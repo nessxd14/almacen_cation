@@ -18,27 +18,17 @@ const Cerrar = ({ titulo, onCerrar }) => (
   </div>
 );
 
-const Barra = ({ titulo, porcentaje }) => (
-  <div>
-    <div className="mb-1.5 flex justify-between text-xs text-slate-500"><span>{titulo}</span><span>{porcentaje}%</span></div>
-    <div className="h-2 overflow-hidden rounded-full bg-slate-200">
-      <div className="h-full rounded-full bg-blue-600 transition-all" style={{ width: `${porcentaje}%` }} />
-    </div>
-  </div>
-);
-
 const Antiguedad = ({ caja }) => (
   <span className={`text-xs font-semibold ${COLOR_ANTIGUEDAD[nivelAntiguedad(caja.ultimo_conteo_en)]}`}>
     {textoAntiguedad(caja.ultimo_conteo_en)}
   </span>
 );
 
-export function ResumenZona({ zona, version, onAbrir, onContarHoy, onIniciarConteo, onAlertas }) {
+export function ResumenZona({ zona, version, onAbrir, onAbrirRanura, onContarHoy, onIniciarConteo }) {
   const muebles = zona.muebles.map((m) => ({ mueble: m, ...resumenMueble(m) }));
-  const suma = (campo) => muebles.reduce((s, m) => s + m[campo], 0);
   return (
     <div className="gemelo-aparecer flex flex-col gap-4">
-      <Ocupacion muebles={zona.muebles} alertas={suma("desfases")} onAlertas={onAlertas} onAbrir={onAbrir} />
+      <Ocupacion muebles={zona.muebles} onAbrirRanura={onAbrirRanura} />
       <ParaContarHoy zonaId={zona.id} version={version} onElegir={onContarHoy} onIniciar={onIniciarConteo} />
       {muebles.length > 0 && (
         <details className="gd-desglose">
@@ -61,18 +51,15 @@ export function ResumenZona({ zona, version, onAbrir, onContarHoy, onIniciarCont
   );
 }
 
-export function ResumenMueble({ mueble }) {
+export function ResumenMueble({ mueble, onAbrirRanura }) {
   const r = resumenMueble(mueble);
   return (
     <div className="gemelo-aparecer flex flex-col gap-4">
-      <Rotulo>Resumen del mueble {mueble.letra}</Rotulo>
+      <Ocupacion muebles={[mueble]} titulo={`Resumen del mueble ${mueble.letra}`} onAbrirRanura={onAbrirRanura} />
       <div className="grid grid-cols-2 gap-2">
         <Dato titulo="Niveles" valor={r.filas} nota={`del 0 al ${Math.max(r.filas - 1, 0)}`} />
-        <Dato titulo="Ranuras" valor={r.ranuras} nota={plural(r.ocupadas, "ocupada", "ocupadas")} />
         <Dato titulo="Cajas" valor={r.cajas} nota="productos ubicados" />
-        <Dato titulo="Desfases" valor={r.desfases} nota="conteo ≠ sistema" naranja />
       </div>
-      <Barra titulo="Ocupación" porcentaje={r.ocupacion} />
       <p className="border-t border-slate-200 pt-3 text-[13px] leading-relaxed text-slate-500">
         Toca una caja para ver su conteo y ubicación, o una ranura para ver qué contiene. El número grande de cada caja es la
         cantidad en su unidad base; el punto naranja marca un conteo pendiente.

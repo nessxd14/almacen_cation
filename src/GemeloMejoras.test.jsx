@@ -194,6 +194,19 @@ describe('ubicación principal y ranura bloqueada', () => {
     expect(llamadas('gemelo_ranura_desbloquear')[0].args).toEqual({ p_ubicacion_id: 101 });
   });
 
+  it('abre la ranura bloqueada directamente desde el resumen de zona', async () => {
+    await montar({ rol: 'almacenero' });
+    await pulsar(detalle().querySelector('.gd-bloqueos > button'));
+    const lista = detalle().querySelector('ul[aria-label="Ranuras bloqueadas"]');
+    const aviso = lista.querySelector('button');
+    expect(aviso.textContent).toContain('A-0-2');
+    expect(aviso.textContent).toContain('Rota');
+    await pulsar(aviso);
+    expect(detalle().textContent).toContain('Bloqueada · Rota');
+    expect(contenedor.querySelector('[data-ranura-gemelo="101"]').classList.contains('is-seleccionada')).toBe(true);
+    expect(boton('Desbloquear ranura')).toBeUndefined();
+  });
+
   it('bloquear es solo del admin y el gerente no opera', async () => {
     await montar({ rol: 'almacenero' });
     await pulsar('Abrir mueble A');

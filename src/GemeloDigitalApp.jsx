@@ -544,6 +544,7 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector, fullscreen }) {
   const porUbicar = avance?.cajas_por_ubicar ?? resumen.por_ubicar.cajas;
   const rotuloCajon = pedido ? `Ver ${nombreDocumento(pedido)}` : mueble ? "Resumen del mueble" : `Resumen de ${zonaLista?.codigo ?? "almacén"}`;
 
+  const abrirRanuraDelResumen = ({ muebleId, ubicacionId, productoId }) => irA({ zonaId: zonaLista.id, muebleId, ubicacionId, productoId });
   const detalle = (
     <>
       {pedido && <LineasPedido pedido={pedido} onIr={irALinea} />}
@@ -571,9 +572,9 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector, fullscreen }) {
           onEtiqueta={imprimirRanura}
           onAgregar={(r) => setDialogoColocar({ destino: { ubicacionId: r.ubicacion_id, etiqueta: completo(zonaLista.codigo, r.codigo) } })} />
       ) : !zonaLista ? null : mueble ? (
-        <ResumenMueble mueble={mueble} />
+        <ResumenMueble mueble={mueble} onAbrirRanura={abrirRanuraDelResumen} />
       ) : (
-        <ResumenZona onAlertas={() => setCapa(capa === "desfases" ? null : "desfases")} zona={zonaLista} version={version} onAbrir={abrirMueble}
+        <ResumenZona zona={zonaLista} version={version} onAbrir={abrirMueble} onAbrirRanura={abrirRanuraDelResumen}
           onContarHoy={abrirCajaDeConteo} onIniciarConteo={puedeOperar ? iniciarConteo : undefined} />
       )}
     </>

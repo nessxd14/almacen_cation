@@ -73,10 +73,14 @@
 .gd-medidas dl div {display:flex;justify-content:space-between;gap:6px}
 .gd-medidas dt {color:var(--gd-muted)}
 .gd-medidas dd {font-weight:750}
-.gd-resumen > button {display:flex;align-items:center;gap:8px;background:#f2f5fa;border-radius:8px;padding:8px 10px;font-size:13px;text-align:left}
-.gd-resumen > button:first-of-type {background:#fff1e6;color:#9f4111}
-.gd-resumen > button b {margin-left:auto}
-.gd-resumen > button:disabled {cursor:default}
+.gd-tareas {display:grid;gap:4px}
+.gd-tareas button {display:flex;align-items:center;width:100%;gap:8px;background:#f2f5fa;border-radius:8px;padding:8px 10px;font-size:13px;text-align:left}
+.gd-tareas.gd-avisos > button {background:#fff1e6;color:#9f4111}
+.gd-tareas > button b {margin-left:auto}
+.gd-tareas > button:disabled {cursor:default}
+.gd-tareas ul {display:grid;gap:4px;max-height:15rem;overflow:auto}
+.gd-tareas li button {min-height:40px;border:1px solid var(--line);background:white}
+.gd-tareas li button:hover {border-color:#659af7}
 .gd-desglose summary {font-size:13px;font-weight:650;cursor:pointer;margin-bottom:8px}
 .gd-datos-tienda {display:flex;flex-wrap:wrap;gap:8px;padding-block:10px;color:var(--gd-muted);font-size:12px}
 .gd-datos-tienda > span:last-child {display:none}

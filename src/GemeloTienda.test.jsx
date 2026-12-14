@@ -360,6 +360,24 @@ describe('Gemelo de la Tienda', () => {
     expect(document.querySelector('[role="dialog"][aria-label="RESMA CARTA en C2-2-3"]')).toBeNull();
   });
 
+  it('abre la referencia con hueco y luego una ranura bloqueada en la misma cara', async () => {
+    await montar('reponedor');
+    await pulsar(panel().querySelector('.gd-avisos > button'));
+    const hueco = panel().querySelector('ul[aria-label="Huecos"] button');
+    expect(hueco.textContent).toContain('C2-2-3');
+    await pulsar(hueco);
+    expect(panel().textContent).toContain('RESMA CARTA');
+    expect(panel().textContent).toContain('Se está acabando aquí · lo marcó Vico');
+    expect(boton('Cara 2').getAttribute('aria-pressed')).toBe('true');
+    await pulsar(boton('Cerrar panel', panel()));
+    await pulsar(panel().querySelector('.gd-bloqueos > button'));
+    const bloqueada = panel().querySelector('ul[aria-label="Ranuras bloqueadas"] button');
+    expect(bloqueada.textContent).toContain('C2-0-1');
+    await pulsar(bloqueada);
+    expect(panel().textContent).toContain('Bloqueada · Rota');
+    expect(boton('Cara 2').getAttribute('aria-pressed')).toBe('true');
+  });
+
   it('el vendedor marca huecos pero no los quita ni cambia lo exhibido', async () => {
     db.huecoResma = false;
     await montar('vendedor');
