@@ -6,7 +6,7 @@ import GemeloDigitalApp from './GemeloDigitalApp';
 import { useModoGemelo } from './gemelo/useModoGemelo';
 import { MENSAJE_CAMBIO, nivelAntiguedad, textoAntiguedad } from './lib/gemelo';
 
-const db = vi.hoisted(() => ({ rpcs: [], rol: 'admin', errores: {}, codigo: null, porUbicar: 0 }));
+const db = vi.hoisted(() => ({ rpcs: [], rol: 'admin', errores: {}, codigo: null, porUbicar: 0, lineasRepetidas: false }));
 const haceDias = (n) => new Date(Date.now() - n * 86400000).toISOString();
 
 const caja = (id, nombre, cantidad, extra = {}) => ({
@@ -48,7 +48,9 @@ function responder(nombre, args) {
     ] };
     case 'gemelo_historial_ranura': return [{ en: haceDias(1), usuario: 'Beto', texto: 'Colocó RESMA CARTA desde Por ubicar' }];
     case 'gemelo_pedidos_abiertos': return [{ tipo: 'pedido', id: 5, numero: 'PED-1043', cliente: 'Colegio Sur', lineas: 3, creado_en: haceDias(1) }];
-    case 'gemelo_ubicar_pedido': return pedido;
+    case 'gemelo_ubicar_pedido': return db.lineasRepetidas ? {
+      ...pedido, lineas: [...pedido.lineas, { ...pedido.lineas[0], n: 4 }],
+    } : pedido;
     case 'gemelo_por_ubicar': return db.porUbicar ? [{ producto_id: 12, nombre: 'LAPIZ', sku_interno: 'SKU-12', unidad_base: 'unidad', cantidad_base: 6 }] : [];
     case 'gemelo_origenes': return [];
     case 'gemelo_producto': return { producto_id: args.p_producto_id, nombre: 'LAPIZ', unidad_base: 'unidad', por_ubicar_base: db.porUbicar ? 6 : 0, lugares: [] };
@@ -100,7 +102,7 @@ async function escanear(codigo) {
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-  Object.assign(db, { rpcs: [], errores: {}, codigo: null, porUbicar: 1 });
+  Object.assign(db, { rpcs: [], errores: {}, codigo: null, porUbicar: 1, lineasRepetidas: false });
   window.history.replaceState(null, '', '/');
   contenedor = document.createElement('div');
   document.body.appendChild(contenedor);
@@ -365,6 +367,24 @@ describe('ubicar pedido', () => {
     expect(llamadas('gemelo_ubicar_pedido')[0].args).toEqual({ p_tipo: 'pedido', p_id: 5 });
     await pulsar('Cerrar pedido');
     expect(window.location.search).toBe('?tab=gemelo');
+  });
+
+  it('mantiene visible el mueble del pedido y conserva las líneas que comparten caja', async () => {
+    db.lineasRepetidas = true;
+    await montar();
+    await pulsar(botonCon('Desfases ('));
+    await pulsar('Ubicar pedido');
+    await pulsar(botonCon('Pedido PED-1043', document.querySelector('dialog')));
+    expect(boton('Ocupación').getAttribute('aria-pressed')).toBe('true');
+    await pulsar(botonCon('Desfases ('));
+    const figura = boton('Abrir mueble A');
+    expect(figura.getAttribute('opacity')).toBe('1');
+    await pulsar(figura);
+    const caja = cajaDe('RESMA CARTA');
+    expect(caja.querySelector('.gemelo-linea').textContent).toBe('1, 4');
+    expect(caja.getAttribute('aria-label')).toContain('líneas 1, 4 del pedido');
+    await pulsar('Cerrar pedido');
+    expect(cajaDe('RESMA CARTA').querySelector('.gemelo-linea')).toBeNull();
   });
 });
 

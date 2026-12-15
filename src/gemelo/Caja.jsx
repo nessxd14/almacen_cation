@@ -9,7 +9,7 @@ export default function Caja({ caja, codigo, compacto, seleccionada, moviendo, r
     `${caja.nombre}, ${conUnidad(caja.cantidad_base, caja.unidad_base)}, ubicación ${codigo}`,
     principal && "ubicación principal",
     edad && textoAntiguedad(caja.ultimo_conteo_en).toLowerCase(),
-    marca != null && `línea ${marca} del pedido`,
+    marca && `${marca.length === 1 ? "línea" : "líneas"} ${marca.join(", ")} del pedido`,
   ].filter(Boolean).join(", ");
   const clases = [
     "gemelo-carton gemelo-caja",
@@ -18,7 +18,7 @@ export default function Caja({ caja, codigo, compacto, seleccionada, moviendo, r
     !seleccionada && !moviendo && resaltada === true && "is-hallada",
     resaltada === false && !seleccionada && !moviendo && "is-atenuada",
     edad && `is-edad is-edad-${edad}`,
-    marca != null && "is-pedido",
+    marca && "is-pedido",
   ].filter(Boolean).join(" ");
   const letra = Math.max(9, Math.round((alto > 30 ? 17 : 13) * escala) - Math.max(0, texto.length - 4) * 2);
 
@@ -39,7 +39,9 @@ export default function Caja({ caja, codigo, compacto, seleccionada, moviendo, r
       </span>
       {caja.conteo_pendiente && <span className="gemelo-punto" aria-hidden="true" />}
       {principal && <span className="gemelo-estrella" aria-hidden="true">★</span>}
-      {marca != null && <span className="gemelo-linea" aria-hidden="true">{marca}</span>}
+      {marca && <span className="gemelo-linea" aria-hidden="true">
+        {marca.length > 2 ? `${marca[0]} +${marca.length - 1}` : marca.join(", ")}
+      </span>}
     </button>
   );
 }

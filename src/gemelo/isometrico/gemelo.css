@@ -62,6 +62,8 @@
 .gd-escena {display:flex;position:relative;height:clamp(405px,calc(100dvh - 325px),820px);min-width:0}
 .gd-mensaje,.gd-estructura,.gd-sueltos {display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:9px 18px;background:#f0f5fc;font-size:12px}
 .gd-sueltos button,.gd-mensaje button {border:1px solid var(--line);background:#fff;border-radius:7px;padding:5px 8px}
+.gd-sueltos button.is-hallado {border-color:#659af7;background:#e6efff;color:#174ea6}
+.gd-sueltos button.is-atenuado {opacity:.65}
 .gd-vacio {position:absolute;top:18px;left:20px;display:flex;align-items:center;gap:9px;font-size:13px}
 .gd-leyenda {display:flex;flex-wrap:wrap;align-items:center;gap:16px;border-top:1px solid var(--line);min-height:48px;padding:9px 18px;color:var(--gd-muted);font-size:12px}
 .gd-leyenda span,.gd-leyenda small {display:inline-flex;align-items:center;gap:6px}

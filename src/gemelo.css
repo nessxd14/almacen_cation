@@ -68,7 +68,7 @@ dialog.gemelo-dialogo::backdrop { animation: gemelo-fundido .25s ease both; }
 
 /* ── pedido, ubicación principal y ranura bloqueada ── */
 .gemelo .gemelo-caja.is-pedido:not(.is-seleccionada) { z-index: 1; animation: gemelo-caer .55s backwards, gemelo-pedido 1.2s ease-in-out infinite; }
-.gemelo-linea { position: absolute; top: -9px; left: -9px; display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; border: 2px solid #fff; border-radius: 50%; background: #7c3aed; color: #fff; font-size: 11px; font-weight: 700; line-height: 1; }
+.gemelo-linea { position: absolute; top: -9px; left: -9px; display: flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding-inline: 3px; border: 2px solid #fff; border-radius: 10px; background: #7c3aed; color: #fff; font-size: 11px; font-weight: 700; line-height: 1; }
 .gemelo-estrella { position: absolute; bottom: -7px; left: -7px; display: flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; background: #fff; color: #d97706; font-size: 12px; line-height: 1; box-shadow: 0 1px 4px rgba(15,27,45,.25); }
 .gemelo-celda.is-pedido { background: #7c3aed; box-shadow: 0 0 0 2px rgba(124,58,237,.35); }
 .gemelo .is-bloqueada .gemelo-hueco { border: 2px solid #fca5a5; background: repeating-linear-gradient(135deg, rgba(220,38,38,.07) 0 8px, rgba(220,38,38,.16) 8px 16px); color: #b42318; }

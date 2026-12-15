@@ -163,7 +163,7 @@ function Unit({m,store,layer,hover,focus,go,top,editor,index}){
   const tramo=dias===null?null:tramoConteo(dias)
   const colorPlanta=porConteo?(tramo?coloresConteo[tramo][0]:'#edf3fb'):null
   const atrasadas=store?plural(num,'exhibición atrasada','exhibiciones atrasadas'):plural(num,'caja atrasada','cajas atrasadas')
-  const faded=(layer==='alert'&&!num)||(focus&&!focus.includes(m.id))
+  const faded=focus?!focus.includes(m.id):layer==='alert'&&!num
   const selected=hover===m.id||focus?.includes(m.id)
   const [tx,ty]=top?[x,y]:point(x,y,0)
   const [mx,my]=top?[w/2,d/2]:point(w/2,d/2,m.h*.4+24)

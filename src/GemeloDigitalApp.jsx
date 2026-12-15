@@ -259,6 +259,7 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector, fullscreen }) {
 
   function elegirPedido(d) {
     setBuscandoPedido(false);
+    setCapa(null);
     setDocumento({ tipo: d.tipo, id: d.id });
     setCajon(true);
   }

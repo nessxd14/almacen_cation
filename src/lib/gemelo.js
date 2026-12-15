@@ -50,12 +50,14 @@ export function resumenPedido(lineas) {
   return `${plural(distintos("producto_id"), "producto", "productos")} · ${plural(distintos("ubicacion_id"), "ranura", "ranuras")} en ${plural(distintos("zona_id"), "almacén", "almacenes")}`;
 }
 
-// "ubicacion:producto" → número de línea que se marca sobre la caja.
+// "ubicacion:producto" → líneas originales que se marcan sobre la caja.
 export function marcasPedido(lineas) {
   const marcas = new Map();
   for (const l of lineas) {
+    if (l.ubicacion_id == null) continue;
     const clave = `${l.ubicacion_id}:${l.producto_id}`;
-    if (l.ubicacion_id != null && !marcas.has(clave)) marcas.set(clave, l.n);
+    if (!marcas.has(clave)) marcas.set(clave, []);
+    marcas.get(clave).push(l.n);
   }
   return marcas;
 }

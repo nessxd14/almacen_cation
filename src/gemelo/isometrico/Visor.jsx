@@ -228,7 +228,9 @@ export default function Visor({ zona, nombre, muebles, tienda = false, puedeEdit
             <button type="button" onClick={() => reintentar(n => n + 1)}>Reintentar</button>
           </div>}
           {!!sueltos.length && <div className="gd-sueltos">Sin colocar
-            {sueltos.map(m => <button key={m.dbId} type="button" data-gd-mueble={m.dbId} onClick={e => abrir(m, e.currentTarget)}>{m.id} · {m.name}</button>)}
+            {sueltos.map(m => <button key={m.dbId} type="button" data-gd-mueble={m.dbId}
+              className={foco ? foco.includes(m.id) ? "is-hallado" : "is-atenuado" : undefined}
+              onClick={e => abrir(m, e.currentTarget)}>{m.id} · {m.name}</button>)}
             <button type="button" onClick={() => setVerLista(true)}>Ver lista</button>
             {puedeDibujar && <button type="button" onClick={() => abrirEditor(sueltos[0].id)}>Reubicar</button>}
           </div>}
