@@ -5,11 +5,11 @@ import ImagenProducto from "../ImagenProducto";
 import { Boton, Dato, Rotulo } from "./ui";
 import { subirImagenProducto, tipoImagenValido } from "../lib/imagenProducto";
 import { etiquetaUbicacion } from "../lib/ubicacionTexto";
-import { cantidad, completo, conUnidad, nombreUnidad, plural, rpc, tamanoDe } from "../lib/gemelo";
+import { cantidad, completo, conUnidad, nombreUnidad, plural, tamanoDe } from "../lib/gemelo";
 
 const codigoLugar = (l) => (l.tipo === "ranura" ? completo(l.zona, l.codigo) : l.tipo === "por_ubicar" ? "POR UBICAR" : etiquetaUbicacion(l));
 
-export default function FichaProducto({ productoId, ubicacionId, puedeOperar, onCerrar, onIr, onCambio }) {
+export default function FichaProducto({ productoId, ubicacionId, leerProducto, puedeOperar, onCerrar, onIr, onCambio }) {
   const [ficha, setFicha] = useState(null);
   const [error, setError] = useState("");
   const [subiendo, setSubiendo] = useState(false);
@@ -17,11 +17,11 @@ export default function FichaProducto({ productoId, ubicacionId, puedeOperar, on
 
   useEffect(() => {
     let vigente = true;
-    rpc("gemelo_producto", { p_producto_id: productoId })
+    leerProducto(productoId)
       .then((d) => { if (vigente) setFicha(d); })
       .catch((e) => { if (vigente) setError(e.message); });
     return () => { vigente = false; };
-  }, [productoId, version]);
+  }, [productoId, version, leerProducto]);
 
   async function cargarFoto(e) {
     const file = e.target.files?.[0];
@@ -57,8 +57,9 @@ export default function FichaProducto({ productoId, ubicacionId, puedeOperar, on
       ) : (
         <div className="flex flex-wrap bg-white text-slate-800">
           <div className="flex min-h-64 flex-1 basis-72 flex-col items-center justify-center gap-3 bg-slate-100 p-6">
-            {ficha.imagen_url ? (
-              <ImagenProducto ampliable url={ficha.imagen_url} nombre={ficha.nombre} className="max-h-80 w-full rounded-xl !object-contain" />
+            {ficha.imagen_url || ficha.imagen_miniatura_url ? (
+              <ImagenProducto ampliable url={ficha.imagen_miniatura_url || ficha.imagen_url} urlRespaldo={ficha.imagen_url}
+                urlCompleta={ficha.imagen_url} nombre={ficha.nombre} className="max-h-80 w-full rounded-xl !object-contain" />
             ) : (
               <>
                 <Box size={84} strokeWidth={1.1} className="text-slate-400" aria-hidden="true" />

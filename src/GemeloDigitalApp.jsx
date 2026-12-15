@@ -5,6 +5,7 @@ import BarraAlmacenes from "./gemelo/BarraAlmacenes";
 import BorradoPendiente from "./gemelo/BorradoPendiente";
 import MuebleVista from "./gemelo/MuebleVista";
 import FichaProducto from "./gemelo/FichaProducto";
+import { crearCacheProducto } from "./gemelo/cacheProducto";
 import DialogoColocar from "./gemelo/DialogoColocar";
 import CatalogDialog from "./CatalogDialog";
 import ActividadSesion from "./gemelo/ActividadSesion";
@@ -115,7 +116,8 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector, fullscreen }) {
 
   const avisar = useCallback((mensaje, tipo = "ok") => setAviso({ texto: mensaje, tipo }), []);
   const cerrarAviso = useCallback(() => setAviso(null), []);
-  const recargar = useCallback(() => setVersion((v) => v + 1), []);
+  const cacheProducto = useMemo(() => crearCacheProducto(id => rpc("gemelo_producto", { p_producto_id: id })), []);
+  const recargar = useCallback(() => { cacheProducto.limpiar(); setVersion((v) => v + 1); }, [cacheProducto]);
 
   const zonaId = resumen?.almacenes.some((a) => a.id === zonaElegida) ? zonaElegida : resumen?.almacenes[0]?.id ?? null;
 
@@ -557,7 +559,7 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector, fullscreen }) {
       {pedido && <LineasPedido pedido={pedido} onIr={irALinea} />}
       {caja ? (
         <PanelCaja key={`${seleccion.ubicacionId}:${caja.producto_id}`} zona={zonaLista} mueble={hallado.mueble} ranura={hallado.ranura}
-          caja={caja} sucursalId={resumen.sucursal_id} version={version} puedeOperar={puedeOperar} ocupado={ocupado}
+          caja={caja} sucursalId={resumen.sucursal_id} version={version} leerProducto={cacheProducto.obtener} puedeOperar={puedeOperar} ocupado={ocupado}
           desdeLista={seleccion.desdeLista} onVolverRanura={() => {
             cerrarVentana();
             seleccionar({ ubicacionId: seleccion.ubicacionId, productoId: null, enfocarProducto: caja.producto_id });
@@ -751,7 +753,7 @@ function Gemelo({ tablet, compactoInicial, onCelular, selector, fullscreen }) {
           onElegirRanura={(producto) => { setDialogoColocar(null); setMoviendo(null); setColocando(producto); setCajon(false); }} />
       )}
       {ficha && (
-        <FichaProducto productoId={ficha.productoId} ubicacionId={ficha.ubicacionId} puedeOperar={puedeOperar}
+        <FichaProducto productoId={ficha.productoId} ubicacionId={ficha.ubicacionId} leerProducto={cacheProducto.obtener} puedeOperar={puedeOperar}
           onCerrar={() => setFicha(null)} onIr={irA} onCambio={recargar} />
       )}
       {buscandoPedido && <ModalPedidos onElegir={elegirPedido} onCerrar={() => setBuscandoPedido(false)} />}

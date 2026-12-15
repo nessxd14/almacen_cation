@@ -1,6 +1,6 @@
-import { TAMANOS, cantidad, conUnidad, tamanoDe, textoAntiguedad } from "../lib/gemelo";
+import { TAMANOS, abreviaturaUnidad, cantidad, conUnidad, tamanoDe, textoAntiguedad } from "../lib/gemelo";
 
-export default function Caja({ caja, codigo, compacto, seleccionada, moviendo, resaltada, edad, marca, retraso = 0, onClick }) {
+export default function Caja({ caja, codigo, compacto, seleccionada, moviendo, resaltada, edad, marca, retraso = 0, mostrarCantidad = true, onClick }) {
   const { ancho, alto } = TAMANOS[tamanoDe(caja)];
   const escala = compacto ? 0.68 : 1;
   const texto = cantidad(caja.cantidad_base);
@@ -25,18 +25,18 @@ export default function Caja({ caja, codigo, compacto, seleccionada, moviendo, r
   return (
     <button type="button" className={clases} title={etiqueta} aria-label={etiqueta} aria-pressed={seleccionada || undefined}
       style={{ width: `${ancho}%`, height: Math.round(alto * escala), animationDelay: `${retraso}ms` }} onClick={onClick}>
-      <svg className="gd-carton" viewBox="0 0 30 34" aria-hidden="true">
-        <path fill="#f5cf99" d="M1 8 15 1l14 7-14 7Z"/>
-        <path fill="#c58b4d" d="M1 8v18l14 7V15Z"/>
-        <path fill="#9d6437" d="M29 8v18l-14 7V15Z"/>
-        <path fill="#ffe7bd" d="m9 4 14 7-4 2L5 6Zm10 9 4-2v7l-4 2Z"/>
-        <path fill="#fff5e8" d="m3 19 8 4v5l-8-4Z"/>
-        <path stroke="#ad7f56" d="m4 22 5 2"/>
+      <svg className="gd-carton" viewBox="0 0 42 36" aria-hidden="true">
+        <path d="M2 7 12 1H40L30 7Z" fill="#fce0ad"/>
+        <path d="M30 7 40 1V28L30 35Z" fill="#b17540"/>
+        <path d="M2 7H30V35H2Z" fill="#e4af72"/>
+        <path d="M13 7 23 1H29L19 7V16L16 15 13 16Z" fill="#fff1c8"/>
+        <rect x="6" y="21" width="13" height="9" rx="1" fill="white"/>
+        <path d="M8 24H17M8 27H13" stroke="#74839a" strokeWidth="1.4"/>
+        <path d="M23 30v-4m4 4v-4" stroke="#9b602c" strokeWidth="1.5"/>
       </svg>
-      <span className={`gemelo-etiqueta ${caja.tipo === "libro" ? "is-libro" : ""}`}>
-        <span className="gd-nombre-caja" aria-hidden="true">{caja.nombre}</span>
-        <span className="gemelo-numero truncate" style={{ fontSize: letra }}>{texto}</span>
-      </span>
+      {mostrarCantidad && <span className={`gemelo-etiqueta ${caja.tipo === "libro" ? "is-libro" : ""}`}>
+        <span className="gemelo-numero" style={{ fontSize: letra }}>{texto} {abreviaturaUnidad(caja.unidad_base)}</span>
+      </span>}
       {caja.conteo_pendiente && <span className="gemelo-punto" aria-hidden="true" />}
       {principal && <span className="gemelo-estrella" aria-hidden="true">★</span>}
       {marca && <span className="gemelo-linea" aria-hidden="true">

@@ -2,12 +2,13 @@ import { useState } from "react";
 import { ImageOff, Maximize2, X, LoaderCircle } from "lucide-react";
 import CatalogDialog from "./CatalogDialog";
 
-export default function ImagenProducto({ url, nombre, className = "", ampliable = false, urlCompleta }) {
-  const [failedUrl, setFailedUrl] = useState(null);
+export default function ImagenProducto({ url, nombre, className = "", ampliable = false, urlCompleta, urlRespaldo }) {
+  const [failedUrls, setFailedUrls] = useState([]);
   const [abierta, setAbierta] = useState(false);
-  const disponible = Boolean(url) && failedUrl !== url;
+  const urlVisible = [url, urlRespaldo].find(opcion => opcion && !failedUrls.includes(opcion));
+  const disponible = Boolean(urlVisible);
   const picture = disponible ? (
-    <img src={url} alt={nombre} onError={() => setFailedUrl(url)}
+    <img src={urlVisible} alt={nombre} onError={() => setFailedUrls(actual => [...actual, urlVisible])}
       className={`object-cover ${className}`} loading="lazy" decoding="async" />
   ) : (
     <div className={`product-image-placeholder flex items-center justify-center bg-slate-100 ${className}`}
@@ -25,7 +26,7 @@ export default function ImagenProducto({ url, nombre, className = "", ampliable 
         onClick={event => { event.stopPropagation(); setAbierta(true); }}>
         <Maximize2 size={15} strokeWidth={1.7} aria-hidden="true" />
       </button>}
-      {abierta && <VisorImagen key={urlCompleta || url} url={urlCompleta || url} nombre={nombre} onClose={() => setAbierta(false)} />}
+      {abierta && <VisorImagen key={urlCompleta || urlVisible} url={urlCompleta || urlVisible} nombre={nombre} onClose={() => setAbierta(false)} />}
     </div>
   );
 }

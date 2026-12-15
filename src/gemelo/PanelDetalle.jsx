@@ -8,7 +8,7 @@ import ParaContarHoy from "./ParaContarHoy";
 import { enlaceFicha } from "../lib/fichaProducto";
 import {
   COLOR_ANTIGUEDAD, MOTIVOS_BLOQUEO, TAMANOS, abreviaturaUnidad, cantidad, completo, conSigno, conUnidad, fechaCorta,
-  nivelAntiguedad, nombreNivel, nombreUnidad, plural, rpc, resumenMueble, tamanoDe, textoAntiguedad,
+  nivelAntiguedad, nombreNivel, nombreUnidad, plural, resumenMueble, tamanoDe, textoAntiguedad,
 } from "../lib/gemelo";
 
 const Cerrar = ({ titulo, onCerrar }) => (
@@ -196,17 +196,17 @@ function Conteo({ caja, ocupado, onContar }) {
 }
 
 export function PanelCaja({
-  zona, mueble, ranura, caja, sucursalId, version, puedeOperar, ocupado,
+  zona, mueble, ranura, caja, sucursalId, version, leerProducto, puedeOperar, ocupado,
   desdeLista, onVolverRanura, onCerrar, onFicha, onTamano, onContar, onMover, onQuitar, onIr, onPrincipal, onEtiqueta,
 }) {
   const [lugares, setLugares] = useState({ productoId: null, filas: [] });
   useEffect(() => {
     let vigente = true;
-    rpc("gemelo_producto", { p_producto_id: caja.producto_id })
+    leerProducto(caja.producto_id)
       .then((d) => { if (vigente) setLugares({ productoId: caja.producto_id, filas: d?.lugares || [] }); })
       .catch(() => { if (vigente) setLugares({ productoId: caja.producto_id, filas: [] }); });
     return () => { vigente = false; };
-  }, [caja.producto_id, version]);
+  }, [caja.producto_id, version, leerProducto]);
 
   const otras = lugares.productoId === caja.producto_id
     ? lugares.filas.filter((l) => l.tipo === "ranura" && l.ubicacion_id !== ranura.ubicacion_id) : [];

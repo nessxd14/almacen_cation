@@ -108,12 +108,28 @@ beforeEach(() => {
 afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ''; });
 
 describe('Gemelo digital', () => {
-  it('dibuja cada caja de la ranura con su cantidad en unidad base, también la asignada sin stock', async () => {
+  it('reutiliza la consulta al abrir la ficha desde el panel de la caja', async () => {
+    await montar();
+    await abrirResma();
+    expect(llamadas('gemelo_producto')).toHaveLength(1);
+    await pulsar('Ver ficha del producto');
+    expect(llamadas('gemelo_producto')).toHaveLength(1);
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    await esperar();
+    expect(llamadas('gemelo_producto')).toHaveLength(2);
+  });
+
+  it('resume las cajas compartidas y conserva sus cantidades en el detalle, incluso sin stock', async () => {
     await montar();
     await pulsar('Abrir mueble A');
     expect(cajaDe('RESMA CARTA').getAttribute('aria-label')).toBe('RESMA CARTA, 40 unidades, ubicación A-0-1');
-    expect(cajaDe('RESMA CARTA').querySelector('.gemelo-numero').textContent).toBe('40');
-    expect(cajaDe('CUADERNO').querySelector('.gemelo-numero').textContent).toBe('0');
+    const ranura = cajaDe('RESMA CARTA').closest('.gemelo-ranura');
+    expect(ranura.textContent).toContain('2 cajas');
+    expect(ranura.textContent).not.toContain('RESMA CARTA');
+    await pulsar('Ranura A-0-1');
+    const detalle = contenedor.querySelector('aside[aria-label="Detalle"]');
+    expect(detalle.textContent).toMatch(/RESMA CARTA.*40\s*unidades/);
+    expect(detalle.textContent).toMatch(/CUADERNO.*0\s*unidades/);
   });
 
   it('vuelve de una caja a la lista de su ranura y recupera el foco en la caja', async () => {
