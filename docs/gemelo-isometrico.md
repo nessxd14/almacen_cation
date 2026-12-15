@@ -32,7 +32,7 @@ El plano isométrico es la entrada principal de Gemelo digital en Almacén y Tie
 
 ## Validación pendiente en destino
 
-- Falta verificar el guardado con una sesión autenticada tras aplicar las migraciones pendientes, y contrastar la geometría con las medidas físicas. Chromium permite probar con datos de ejemplo la generación de etiquetas en PDF y el escáner con una cámara virtual. La cámara y el papel físicos requieren la comprobación de campo.
+- Falta verificar el guardado con una sesión autenticada y contrastar la geometría con las medidas físicas. Chromium permite probar con datos de ejemplo la generación de etiquetas en PDF y el escáner con una cámara virtual. La cámara y el papel físicos requieren la comprobación de campo.
 
 ## Contrato y compatibilidad
 
@@ -42,13 +42,13 @@ El resumen de Tienda presenta hasta tres sugerencias con su código, motivo y fo
 
 La [migración 20261213223000_gemelo_tienda_conteo_hoy.sql](../supabase/migrations/20261213223000_gemelo_tienda_conteo_hoy.sql) habilita el resumen en el plano y corrige una referencia ambigua que impedía enviar conteos cíclicos en turno. Comprueba los permisos y asignaciones existentes. Hasta aplicarla, **Ver todo** sigue abriendo el Conteo por mueble. Incluye [ensayo local](../supabase/ensayos/20261213223000_gemelo_tienda_conteo_hoy_ENSAYO.sql) y [verificación de permisos](../supabase/tests/20261213223000_gemelo_tienda_conteo_hoy_VERIFICAR.sql).
 
-`gemelo_iso_leer(p_zona_id)` devuelve un objeto con revisión, superficie y figuras del plano. Usa los permisos de lectura existentes para la sucursal. Con la migración pendiente, el error de PostgREST PGRST202 habilita una vista previa sin guardado. Los demás errores de lectura bloquean el editor.
+`gemelo_iso_leer(p_zona_id)` devuelve un objeto con revisión, superficie y figuras del plano. Usa los permisos de lectura existentes para la sucursal. Si falta la función, el error de PostgREST PGRST202 habilita una vista previa sin guardado. Los demás errores de lectura bloquean el editor.
 
 `gemelo_iso_guardar(p_zona_id, p_revision, p_superficie, p_muebles)` exige permisos de estructura, valida la zona y el conjunto exacto de IDs, y devuelve la nueva revisión. Rechaza una revisión anterior, muebles superpuestos, celdas reservadas y campos ajenos a la geometría. Ante un conflicto, conserva el borrador en memoria hasta salir de la edición. Hay que actualizar la zona antes de reintentar. No hay fusión automática.
 
-`gemelo_iso_guardar_estructura` guarda altas, bajas y geometría en una sola transacción. Si el plano queda inválido, cambió la revisión o la estructura de origen, o el mueble a eliminar tiene productos o bloqueos, la operación se revierte. La [migración 20261213220500_gemelo_iso_altas.sql](../supabase/migrations/20261213220500_gemelo_iso_altas.sql) está pendiente en destino y habilita el guardado de estructura desde el editor. El guardado exclusivo de geometría sigue usando su contrato existente. Se incluyen [ensayo local](../supabase/ensayos/20261213220500_gemelo_iso_altas_ENSAYO.sql) y [verificación de permisos](../supabase/tests/20261213220500_gemelo_iso_altas_VERIFICAR.sql).
+`gemelo_iso_guardar_estructura` guarda altas, bajas y geometría en una sola transacción. Si el plano queda inválido, cambió la revisión o la estructura de origen, o el mueble a eliminar tiene productos o bloqueos, la operación se revierte. La [migración 20261213220500_gemelo_iso_altas.sql](../supabase/migrations/20261213220500_gemelo_iso_altas.sql) habilita el guardado de estructura desde el editor. El guardado exclusivo de geometría sigue usando su contrato existente. Se incluyen [ensayo local](../supabase/ensayos/20261213220500_gemelo_iso_altas_ENSAYO.sql) y [verificación de permisos](../supabase/tests/20261213220500_gemelo_iso_altas_VERIFICAR.sql).
 
-`gemelo_iso_guardar_distribucion` incorpora cambios de estructura a la misma transacción. Compara el estado anterior de cada mueble para detectar ediciones concurrentes. Las ranuras conservadas mantienen su identidad y sus productos. Quitar un nivel o ranura exige que las posiciones afectadas estén vacías y desbloqueadas. Cambiar el número de caras exige vaciar y desbloquear el mueble completo porque cambia su codificación. Requiere la [migración 20261213222000_gemelo_iso_ajustes.sql](../supabase/migrations/20261213222000_gemelo_iso_ajustes.sql), pendiente en destino, y la de altas y bajas. Se incluyen [ensayo de niveles](../supabase/ensayos/20261213222000_gemelo_iso_ajustes_ENSAYO.sql) y [verificación de permisos](../supabase/tests/20261213222000_gemelo_iso_ajustes_VERIFICAR.sql).
+`gemelo_iso_guardar_distribucion` incorpora cambios de estructura a la misma transacción. Compara el estado anterior de cada mueble para detectar ediciones concurrentes. Las ranuras conservadas mantienen su identidad y sus productos. Quitar un nivel o ranura exige que las posiciones afectadas estén vacías y desbloqueadas. Cambiar el número de caras exige vaciar y desbloquear el mueble completo porque cambia su codificación. Requiere la [migración 20261213222000_gemelo_iso_ajustes.sql](../supabase/migrations/20261213222000_gemelo_iso_ajustes.sql) y la de altas y bajas. Se incluyen [ensayo de niveles](../supabase/ensayos/20261213222000_gemelo_iso_ajustes_ENSAYO.sql) y [verificación de permisos](../supabase/tests/20261213222000_gemelo_iso_ajustes_VERIFICAR.sql).
 
 La [migración 20261214120000_gemelo_mover_parcial.sql](../supabase/migrations/20261214120000_gemelo_mover_parcial.sql) añade el traslado parcial entre ranuras. Las cantidades completas siguen usando la función anterior, incluidos los saldos cero o negativos. Se incluyen [ensayo](../supabase/ensayos/20261214120000_gemelo_mover_parcial_ENSAYO.sql) y [verificación](../supabase/tests/20261214120000_gemelo_mover_parcial_VERIFICAR.sql).
 
@@ -60,7 +60,7 @@ Las tablas privadas `gemelo.iso_plano` y `gemelo.iso_posicion` contienen el dise
 
 El 14 de diciembre de 2026 se ejecutó en el proyecto que usa la app local la [verificación de la migración base](../supabase/tests/20261212230000_gemelo_isometrico_VERIFICAR.sql). Las dos funciones están instaladas con ruta fija y ejecución para `authenticated` y `service_role`. El rol `anon` carece de ejecución y ambas tablas son privadas. La migración [20261212230000_gemelo_isometrico.sql](../supabase/migrations/20261212230000_gemelo_isometrico.sql) no figura en el historial de migraciones del proyecto, pero el catálogo confirma que está instalada. También están presentes las funciones históricas de lectura de Almacén y Tienda y las de conteo por lugar y revisión del total.
 
-Las seis migraciones siguientes siguen pendientes según el catálogo del proyecto. Se comprobó la presencia de las funciones y tablas que utilizan como prerrequisitos, incluidas las dos columnas de orientación de muebles. Aplicar por orden de versión.
+El 15 de diciembre de 2026 se comprobó en el catálogo la presencia de las funciones de las seis migraciones siguientes, sus permisos y el código de copia de la orientación. Las versiones no figuran en el historial de migraciones. La equivalencia completa de las definiciones y el comportamiento con usuarios autenticados siguen pendientes de verificación. Los archivos se indican por orden de versión.
 
 | Versión | Qué habilita | Ensayo | Verificación |
 | --- | --- | --- | --- |
@@ -71,7 +71,7 @@ Las seis migraciones siguientes siguen pendientes según el catálogo del proyec
 | [20261214120000](../supabase/migrations/20261214120000_gemelo_mover_parcial.sql) | Trasladar una parte del saldo o asignar el destino | [SQL](../supabase/ensayos/20261214120000_gemelo_mover_parcial_ENSAYO.sql) | [SQL](../supabase/tests/20261214120000_gemelo_mover_parcial_VERIFICAR.sql) |
 | [20261214120500](../supabase/migrations/20261214120500_gemelo_copia_orientacion.sql) | Copiar y editar las notas de orientación de Tienda | [SQL](../supabase/ensayos/20261214120500_gemelo_copia_orientacion_ENSAYO.sql) | [SQL](../supabase/tests/20261214120500_gemelo_copia_orientacion_VERIFICAR.sql) |
 
-Ness revisa los ensayos y aplica las migraciones pendientes o autoriza expresamente su aplicación. Después se ejecutan las verificaciones en otra sesión y se comprueban los flujos con los roles operativos en la app.
+Se deben comprobar los flujos con los roles operativos en la app y contrastar las definiciones instaladas antes de cualquier aplicación adicional.
 
 ## Comprobaciones locales
 
