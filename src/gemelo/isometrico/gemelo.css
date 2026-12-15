@@ -114,7 +114,6 @@
 .gd-frente .gemelo-ranura.is-vacia .gemelo-hueco {flex:1;align-items:center;border:0;background:transparent;flex-direction:column}
 .gd-frente .gemelo-caja {align-self:center}
 .gd-frente .gemelo-ranura.is-bloqueada {border-top-color:#cb8b80}
-.gd-frente .gd-nombre-caja {color:#425977;font-size:11px;display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .gd-frente .gemelo-ranura.is-seleccionada {border-color:#205bf1;box-shadow:inset 0 0 0 1px #205bf1}
 @media(max-width:1279px) {.gd.is-tablet .gd-cuerpo{grid-template-columns:1fr}.gd-escena{height:clamp(380px,65dvh,670px)}}
 @media(max-width:890px) {.gd-busqueda{order:3;flex:1 1 100%;margin-left:0}.gd-avatar{margin-left:auto}.gd-titulo{gap:8px}.gd-nota{display:none}.gd-herramientas{padding:9px 12px}}
@@ -123,7 +122,6 @@
 .gd-frente .gemelo-hueco > span {display:inline-flex;align-items:center;gap:3px}
 .gd-mas-productos {background:#eaf1ff;border-radius:6px;color:#174ebc;padding:1px 4px}
 .gd-frente .gemelo-caja .gemelo-etiqueta {max-width:94%}
-.gemelo:not(.gd) .gd-nombre-caja {display:none}
 .gd-caja-en-movimiento {position:fixed;z-index:1200;width:26px;height:21px;border-radius:4px;pointer-events:none;background:linear-gradient(90deg,#e8ad70 40%,#ffdfb5 41% 59%,#d6985d 60%);border:1px solid #b98456;box-shadow:0 6px 10px #192b4a37}
 .gd-frente .gemelo-etiqueta {gap:4px}
 .gd-escena .tools button {display:grid;place-items:center}
@@ -147,11 +145,14 @@
   .gd-total {font-size:11px}
   .gd-vistas {margin-left:0}
 }
-.gd-carton {width:27px;height:30px;flex:none}
-.gd-frente .gemelo-caja {background:#fff;border:1px solid transparent;box-shadow:none;width:100% !important;height:auto !important;min-height:57px;display:flex;justify-content:center;align-items:center;gap:4px;flex-direction:column;padding:4px}
+.gd-carton {width:36px;height:auto;max-width:100%;flex:none}
+.gd-cajas-ranura {display:flex;justify-content:center;align-items:center;gap:2px;min-height:42px;flex-wrap:wrap}
+.gd-frente .gemelo-caja {background:transparent;border:1px solid transparent;box-shadow:none;width:38px !important;height:auto !important;min-height:0;display:flex;justify-content:center;align-items:center;gap:4px;flex-direction:column;padding:1px}
+.gd-frente .gemelo-caja::before {display:none}
+.gd-cajas-ranura[data-cantidad="1"] .gemelo-caja {width:100% !important}
 .gd-frente .gemelo-caja.is-seleccionada {border-color:#205bf1;background:#edf4ff}
 .gd-frente .gemelo-caja .gemelo-etiqueta {position:static;transform:none;width:100%;max-width:none;background:transparent;box-shadow:none;border:0;display:flex;flex-wrap:wrap;justify-content:center;gap:2px 4px}
 .gd-frente .gemelo-caja .gemelo-etiqueta .gemelo-numero {background:#edf3ff;color:#163f91;border-radius:4px;padding-inline:4px;font-size:11px !important}
-.gd-frente .gemelo-ranura[data-compartida] {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start}
-.gd-frente .gemelo-ranura[data-compartida] .gemelo-hueco {grid-column:1/-1}
-.gd-frente .gemelo-ranura[data-compartida] .gd-carton {width:19px;height:21px}
+.gd-cajas-ranura[data-cantidad="3"] .gemelo-caja,.gd-cajas-ranura[data-cantidad="4"] .gemelo-caja {width:min(33px,22%) !important}
+.gd-cajas-extra {background:#245ce4;color:white;font-size:12px;font-weight:800;padding:6px 4px;border-radius:6px;line-height:1}
+.gd-cajas-total {align-self:center;background:#e6efff;color:#214fa7;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:800;white-space:nowrap}

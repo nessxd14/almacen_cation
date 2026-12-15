@@ -70,8 +70,10 @@ export default function DialogoColocar({ destino, avance, porUbicar, puedeOperar
     let vigente = true;
     const t = setTimeout(async () => {
       try {
-        const enOrigen = await rpc("gemelo_por_ubicar", { p_texto: texto.trim() || null, p_limit: LIMITE, p_origen: desde });
-        const todos = destino && texto.trim() ? await buscarProductos(texto) : [];
+        const [enOrigen, todos] = await Promise.all([
+          rpc("gemelo_por_ubicar", { p_texto: texto.trim() || null, p_limit: LIMITE, p_origen: desde }),
+          destino && texto.trim() ? buscarProductos(texto) : [],
+        ]);
         const ya = new Set((enOrigen || []).map((p) => p.producto_id));
         const otros = todos.filter((p) => !ya.has(p.id)).map((p) => ({ ...p, producto_id: p.id, cantidad_base: null }));
         if (vigente) setLista({ clave: `${desde ?? ""}|${texto}`, enOrigen: enOrigen || [], otros, error: "" });
