@@ -1,7 +1,7 @@
 import FotoProductoTienda from "./FotoProductoTienda";
-import { AlertTriangle, ArrowRightLeft, ClipboardCheck, PackagePlus, QrCode, Truck, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowRightLeft, ClipboardCheck, PackagePlus, QrCode, Truck, X } from "lucide-react";
 import { Boton, Rotulo } from "../ui";
-import { COLOR_ANTIGUEDAD, MOTIVOS_BLOQUEO, cantidad, fechaCorta, nivelAntiguedad, nombreUnidad, textoAntiguedad } from "../../lib/gemelo";
+import { COLOR_ANTIGUEDAD, MOTIVOS_BLOQUEO, abreviaturaUnidad, cantidad, fechaCorta, nivelAntiguedad, nombreUnidad, textoAntiguedad } from "../../lib/gemelo";
 import { colorTipo, descripcionRanura, estadoMinimo, nombreTipo } from "../../lib/tienda";
 
 const unidades = (p, n) => `${cantidad(n)} ${nombreUnidad(p.unidad_base, n)}`;
@@ -58,7 +58,7 @@ export function TotalesTienda({ producto }) {
   );
 }
 
-export function PanelProducto({ producto, ranura, lugares, permisos, ocupado, onCerrar, onIr, onMarcar, onRepuesto, onReponer, onContar, onMover, onQuitar }) {
+export function PanelProducto({ producto, ranura, lugares, permisos, ocupado, desdeLista, onVolverRanura, onCerrar, onIr, onMarcar, onRepuesto, onReponer, onContar, onContarTotal, onMover, onQuitar, onEtiqueta }) {
   const lugar = lugares.find((l) => l.ranura.id === ranura.id);
   const hueco = lugar?.hueco;
   const edad = nivelAntiguedad(producto.ultimo_conteo_en);
@@ -66,6 +66,7 @@ export function PanelProducto({ producto, ranura, lugares, permisos, ocupado, on
     <div className="gemelo-aparecer flex flex-col gap-3">
       <Encabezado titulo={producto.nombre} onCerrar={onCerrar}
         nota={<><span className="font-semibold" style={{ color: colorTipo(producto) }}>{nombreTipo(producto)}</span>{producto.sku ? ` · ${producto.sku}` : ""} · {ranura.codigo}</>} />
+      <Boton autoFocus={desdeLista} onClick={onVolverRanura}><ArrowLeft size={15} aria-hidden="true" />Volver a la ranura {ranura.codigo}</Boton>
       <TotalesTienda producto={producto} />
       <div>
         <Rotulo className="mb-1.5">Se exhibe en</Rotulo>
@@ -84,6 +85,7 @@ export function PanelProducto({ producto, ranura, lugares, permisos, ocupado, on
       </div>
       {hueco && <NotaHueco hueco={hueco} />}
       {producto.en_camino && <NotaEnCamino producto={producto} />}
+      <Boton onClick={onEtiqueta}><QrCode size={15} aria-hidden="true" />Imprimir etiqueta QR de {ranura.codigo}</Boton>
 
       {hueco
         ? permisos.operar && <Boton tono="naranja" disabled={ocupado} onClick={onRepuesto}>Ya lo repuse · quitar aviso</Boton>
@@ -91,19 +93,20 @@ export function PanelProducto({ producto, ranura, lugares, permisos, ocupado, on
       {permisos.operar && (
         <>
           <Boton tono="primario" disabled={ocupado} onClick={onReponer}><Truck size={15} aria-hidden="true" />Pedir reposición al almacén</Boton>
-          <div className="grid grid-cols-3 gap-2">
-            <Boton disabled={ocupado} onClick={onContar}><ClipboardCheck size={15} aria-hidden="true" />Conteo</Boton>
+          <Boton disabled={ocupado} onClick={onContar}><ClipboardCheck size={15} aria-hidden="true" />Contar esta exhibición</Boton>
+          <div className="grid grid-cols-2 gap-2">
             <Boton disabled={ocupado} onClick={onMover}><ArrowRightLeft size={15} aria-hidden="true" />Mover</Boton>
             <Boton tono="peligro" disabled={ocupado} onClick={onQuitar}>Quitar</Boton>
           </div>
-          <p className="text-[11px] text-slate-500">«Conteo en tienda» cuenta el total de la tienda (todos sus lugares). Mover y quitar no cambian el stock.</p>
+          <Boton disabled={ocupado} onClick={onContarTotal}>Contar total de Tienda</Boton>
+          <p className="text-[11px] text-slate-500">Mover y quitar no cambian el stock.</p>
         </>
       )}
     </div>
   );
 }
 
-export function PanelRanuraTienda({ ranura, permisos, ocupado, onCerrar, onProducto, onExhibir, onEtiqueta, onBloquear, onDesbloquear }) {
+export function PanelRanuraTienda({ ranura, permisos, ocupado, enfocarProducto, onCerrar, onProducto, onExhibir, onEtiqueta, onBloquear, onDesbloquear }) {
   const bloqueo = ranura.bloqueo_motivo;
   return (
     <div className="gemelo-aparecer flex flex-col gap-3">
@@ -113,7 +116,8 @@ export function PanelRanuraTienda({ ranura, permisos, ocupado, onCerrar, onProdu
           Bloqueada · {bloqueo}{ranura.bloqueo_por ? ` (${ranura.bloqueo_por})` : ""}. No se exhibe nada nuevo aquí.
         </div>
       )}
-      <Rotulo>Productos aquí</Rotulo>
+      <Rotulo>Productos aquí · {ranura.productos.length}</Rotulo>
+      {ranura.productos.length > 0 && <p className="text-xs text-slate-500">Saldo total en tienda por producto</p>}
       {ranura.productos.length === 0 && (
         <div className="rounded-xl border border-dashed border-slate-300 p-3.5 text-center text-[13px] text-slate-500">Nada exhibido aquí todavía.</div>
       )}
@@ -121,14 +125,14 @@ export function PanelRanuraTienda({ ranura, permisos, ocupado, onCerrar, onProdu
         {ranura.productos.map((p) => (
           <div key={p.id} className="flex items-center gap-2">
               <FotoProductoTienda producto={p} />
-              <button type="button" onClick={(e) => onProducto(ranura, p, e)}
+              <button type="button" autoFocus={enfocarProducto === p.id} onClick={() => onProducto(p)}
             className={`flex min-h-14 min-w-0 flex-1 items-center gap-2.5 rounded-xl border bg-white px-2.5 py-2 text-left hover:border-blue-400 ${p.hueco ? "border-dashed border-orange-500" : "border-slate-200"}`}>
             <span className="h-9 w-[5px] flex-none rounded" style={{ background: colorTipo(p) }} />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[13px] font-bold text-slate-800">{p.nombre}</span>
-              <span className="text-[11px] text-slate-500">{p.hueco ? "Se está acabando aquí" : nombreTipo(p)}</span>
+              <span className="text-[11px] text-slate-500">{p.sku && p.sku + " · "}{p.hueco ? "Se está acabando aquí" : nombreTipo(p)}</span>
             </span>
-            <span className={`gemelo-numero rounded-lg px-2 py-0.5 text-sm ${estadoMinimo(p) === "bajo" ? "bg-red-100 text-red-800" : "bg-[#e8effa] text-blue-900"}`}>{cantidad(p.stock_tienda)} u</span>
+            <span className={`gemelo-numero rounded-lg px-2 py-0.5 text-sm ${estadoMinimo(p) === "bajo" ? "bg-red-100 text-red-800" : "bg-[#e8effa] text-blue-900"}`}>{cantidad(p.stock_tienda)} {abreviaturaUnidad(p.unidad_base)}</span>
           </button>
             </div>
         ))}

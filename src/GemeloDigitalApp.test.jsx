@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import GemeloDigitalApp from './GemeloDigitalApp';
 import { abreviaturaUnidad, nombreUnidad, resalte, resumenMueble } from './lib/gemelo';
 
-const db = vi.hoisted(() => ({ rpcs: [], rol: 'admin', pendiente: false }));
+const db = vi.hoisted(() => ({ rpcs: [], rol: 'admin', pendiente: false, almacenNuevo: null }));
 
 const caja = (id, nombre, cantidad, extra = {}) => ({
   producto_id: id, nombre, sku_interno: `SKU-${id}`, tipo: 'producto', unidad_base: 'unidad', tamano_caja: null,
@@ -34,9 +34,21 @@ function responder(nombre, args) {
     case 'gemelo_almacenes':
       return {
         sucursal_id: 1, por_ubicar: { ubicacion_id: 58, cajas: 3 },
-        almacenes: Object.values(zonas).map((z) => ({ id: z.id, codigo: z.codigo, estado, muebles: 1, ranuras: 2, ocupadas: 1, cajas: 1, pendientes: 0 })),
+        almacenes: Object.values(zonas).concat(db.almacenNuevo ?? [])
+          .map((z) => ({ id: z.id, codigo: z.codigo, estado, muebles: z.muebles.length, ranuras: 2, ocupadas: 1, cajas: 1, pendientes: 0 })),
       };
-    case 'gemelo_zona': return { ...zonas[args.p_zona_id], estado };
+    case 'gemelo_zona': return { ...(zonas[args.p_zona_id] ?? db.almacenNuevo), estado };
+    case 'gemelo_zona_crear':
+      db.almacenNuevo = { id: 3, codigo: args.p_nombre.toUpperCase(), muebles: [] };
+      return db.almacenNuevo.id;
+    case 'gemelo_iso_leer':
+      return args.p_zona_id === db.almacenNuevo?.id ? { revision: 0, superficie: null, muebles: [] } : null;
+    case 'gemelo_iso_guardar':
+      return args.p_revision + 1;
+    case 'gemelo_buscar_ranura': return [
+      { ubicacion_id: 100, zona_id: 1, zona: 'HUECO', mueble_id: 10, codigo: 'A-0-1' },
+      { ubicacion_id: 200, zona_id: 2, zona: 'GARAJE', mueble_id: 20, codigo: 'A-0-1' },
+    ];
     case 'gemelo_buscar':
       return [{ producto_id: 9, nombre: 'TIZA BLANCA', unidad_base: 'unidad', ubicacion_id: 200, cantidad_base: 5, zona_id: 2, zona: 'GARAJE', mueble_id: 20, codigo: 'A-0-1' }];
     case 'gemelo_producto': return {
@@ -66,12 +78,12 @@ async function montar(rol = 'admin') {
   await act(async () => { root.render(<GemeloDigitalApp />); });
   await esperar();
 }
-const boton = (texto, base = document.body) => [...base.querySelectorAll('button')]
+const boton = (texto, base = document.body) => [...base.querySelectorAll('button,[role="button"]')]
   .find((b) => b.getAttribute('aria-label') === texto || b.textContent.trim() === texto);
 async function pulsar(elemento) {
   const destino = typeof elemento === 'string' ? boton(elemento) : elemento;
   expect(destino, `no se encontró ${elemento}`).toBeTruthy();
-  await act(async () => { destino.click(); });
+  await act(async () => { destino.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
   await esperar();
 }
 async function escribir(input, valor) {
@@ -87,7 +99,7 @@ async function abrirResma() {
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-  db.rpcs = []; db.pendiente = false;
+  db.rpcs = []; db.pendiente = false; db.almacenNuevo = null;
   window.happyDOM.setViewport({ width: 1400, height: 900 });
   contenedor = document.createElement('div');
   document.body.appendChild(contenedor);
@@ -100,8 +112,40 @@ describe('Gemelo digital', () => {
     await montar();
     await pulsar('Abrir mueble A');
     expect(cajaDe('RESMA CARTA').getAttribute('aria-label')).toBe('RESMA CARTA, 40 unidades, ubicación A-0-1');
-    expect(cajaDe('RESMA CARTA').textContent).toBe('40');
-    expect(cajaDe('CUADERNO').textContent).toBe('0');
+    expect(cajaDe('RESMA CARTA').querySelector('.gemelo-numero').textContent).toBe('40');
+    expect(cajaDe('CUADERNO').querySelector('.gemelo-numero').textContent).toBe('0');
+  });
+
+  it('vuelve de una caja a la lista de su ranura y recupera el foco en la caja', async () => {
+    await montar();
+    await pulsar('Abrir mueble A');
+    await pulsar('Ranura A-0-1');
+    const detalle = contenedor.querySelector('aside[aria-label="Detalle"]');
+    const fila = (nombre) => [...detalle.querySelectorAll('button')].find(b => b.textContent.includes(nombre));
+    await pulsar(fila('RESMA CARTA'));
+    const volver = boton('Volver a la ranura A-0-1', detalle);
+    expect(document.activeElement).toBe(volver);
+    await pulsar(volver);
+    expect(document.activeElement).toBe(fila('RESMA CARTA'));
+    expect(fila('CUADERNO')).toBeTruthy();
+    await pulsar(boton('Cerrar detalle', detalle));
+    expect(document.activeElement).toBe(boton('Ranura A-0-1'));
+  });
+
+  it('distingue una ranura escrita repetida y conserva su QR al imprimir desde una caja', async () => {
+    await montar();
+    await pulsar('Escanear código');
+    const campo = contenedor.querySelector('input[name="codigo"]');
+    campo.value = 'a-0-1';
+    await act(async () => campo.form.requestSubmit());
+    await esperar(330);
+    expect(boton('Abrir ranura GARAJE · A-0-1')).toBeTruthy();
+    await pulsar('Abrir ranura HUECO · A-0-1');
+    const detalle = contenedor.querySelector('aside[aria-label="Detalle"]');
+    await pulsar([...detalle.querySelectorAll('button')].find(b => b.textContent.includes('RESMA CARTA')));
+    expect(detalle.querySelector('[aria-label="Código QR de la ficha del producto"]')).toBeTruthy();
+    await pulsar('Imprimir etiqueta QR de A-0-1');
+    expect([...document.querySelectorAll('.ge-qr')].map(q => q.dataset.valor)).toEqual(['GEMELO:U:100']);
   });
 
   it('cambia entre «Conteo correcto» y «Ajustar al conteo»; el ajuste lleva lo contado', async () => {
@@ -134,8 +178,27 @@ describe('Gemelo digital', () => {
     await pulsar('Abrir mueble A');
     expect(contenedor.textContent).toContain('Soltar aquí');
     await pulsar('Ranura A-0-1');
+    expect(llamadas('gemelo_mover')).toHaveLength(0);
+    await pulsar(boton('Mover', document.querySelector('dialog')));
     expect(llamadas('gemelo_mover')[0].args).toEqual({ p_producto_id: 7, p_origen: 100, p_destino: 200, p_saldo_esperado: 40 });
     expect(document.body.textContent).not.toContain('Moviendo RESMA CARTA');
+  });
+
+  it('confirma un traslado parcial conservando el saldo esperado y permitiendo elegir otro destino', async () => {
+    await montar();
+    await abrirResma();
+    await pulsar('Mover de ranura');
+    await pulsar('Ranura A-0-2');
+    await pulsar(boton('Elegir otro destino', document.querySelector('dialog')));
+    expect(llamadas('gemelo_mover_parcial')).toHaveLength(0);
+    await pulsar('Ranura A-0-2');
+    const dialogo = document.querySelector('dialog');
+    await escribir(dialogo.querySelector('input[type="number"]'), '7.5');
+    await pulsar(boton('Mover', dialogo));
+    expect(llamadas('gemelo_mover_parcial')[0].args).toEqual({
+      p_producto_id: 7, p_origen: 100, p_destino: 101, p_saldo_esperado: 40, p_cantidad_base: 7.5,
+    });
+    expect(llamadas('gemelo_mover')).toHaveLength(0);
   });
 
   it('trae una caja desde una ubicación anterior al gemelo', async () => {
@@ -154,12 +217,66 @@ describe('Gemelo digital', () => {
     expect(llamadas('gemelo_colocar')[0].args).toEqual({ p_producto_id: 9, p_ubicacion_destino: 101, p_cantidad_base: 8, p_origen: 70 });
   });
 
+  it('distingue códigos iguales y abre la ranura del almacén elegido', async () => {
+    await montar();
+    const input = contenedor.querySelector('input[aria-label="Buscar producto"]');
+    await escribir(input, 'a-0-1');
+    await esperar(340);
+    expect(llamadas('gemelo_buscar_ranura')[0].args).toEqual({ p_codigo: 'a-0-1' });
+    expect(boton('Abrir ranura HUECO · A-0-1')).toBeTruthy();
+    await act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    expect(contenedor.querySelector('section[aria-label="Mueble A"]')).toBeNull();
+    await pulsar('Abrir ranura GARAJE · A-0-1');
+    expect(contenedor.querySelector('section[aria-label="Mueble A"]').textContent).toContain('GARAJE');
+    expect(contenedor.querySelector('aside[aria-label="Detalle"]').textContent).toContain('Ranura seleccionada');
+  });
+
   it('conserva el almacén al ir del plano al mueble y volver', async () => {
     await montar();
     await pulsar([...contenedor.querySelectorAll('nav[aria-label="Almacenes"] button')].find((b) => b.textContent.includes('GARAJE')));
     await pulsar('Abrir mueble A');
     await pulsar('Volver a la vista general');
     expect(contenedor.textContent).toContain('Almacén GARAJE');
+  });
+
+  it('recupera el foco en el mueble de la lista al volver del frente', async () => {
+    await montar();
+    await pulsar('Lista de muebles');
+    await pulsar('Abrir mueble A');
+    const volver = boton('Volver a la vista general');
+    expect(document.activeElement).toBe(volver);
+    await pulsar(volver);
+    expect(document.activeElement).toBe(boton('Abrir mueble A'));
+    expect(contenedor.querySelector('.gd-lista')).toBeTruthy();
+  });
+
+  it('conserva la pantalla completa del navegador al cambiar de almacén y de modo', async () => {
+    let actual = null;
+    const cambiar = (el) => { actual = el; document.dispatchEvent(new Event('fullscreenchange')); };
+    const definir = (obj, clave, descriptor) => {
+      const anterior = Object.getOwnPropertyDescriptor(obj, clave);
+      Object.defineProperty(obj, clave, { configurable: true, ...descriptor });
+      return () => anterior ? Object.defineProperty(obj, clave, anterior) : delete obj[clave];
+    };
+    const restaurar = [
+      definir(document, 'fullscreenEnabled', { value: true }),
+      definir(document, 'fullscreenElement', { get: () => actual }),
+      definir(document.documentElement, 'requestFullscreen', { value: async () => cambiar(document.documentElement) }),
+      definir(document, 'exitFullscreen', { value: async () => cambiar(null) }),
+    ];
+    try {
+      await montar();
+      await pulsar('Pantalla completa del navegador');
+      await pulsar([...contenedor.querySelectorAll('nav[aria-label="Almacenes"] button')].find(b => b.textContent.includes('GARAJE')));
+      expect(actual).toBe(document.documentElement);
+      await pulsar('Abrir mueble A');
+      await pulsar('Modo celular');
+      expect(boton('Salir de pantalla completa del navegador').getAttribute('aria-pressed')).toBe('true');
+      await act(async () => root.render(null));
+      expect(actual).toBeNull();
+    } finally {
+      restaurar.forEach(fn => fn());
+    }
   });
 
   it('un resultado de otro almacén cambia de almacén y selecciona la caja', async () => {
@@ -170,6 +287,30 @@ describe('Gemelo digital', () => {
     expect(contenedor.querySelector('section[aria-label="Mueble A"]').textContent).toContain('GARAJE');
     expect(cajaDe('TIZA BLANCA').classList.contains('is-seleccionada')).toBe(true);
     expect(contenedor.textContent).toContain('Caja seleccionada');
+  });
+
+  it('abre Superficie al crear un almacén y guarda el plano en su ID nuevo', async () => {
+    await montar();
+    await act(async () => contenedor.querySelector('[aria-label="Elegir almacén"]').click());
+    await pulsar('+ Nuevo almacén');
+    const nombre = contenedor.querySelector('[aria-label="Nombre del almacén nuevo"]');
+    await escribir(nombre, 'Depósito nuevo');
+    await act(async () => nombre.form.requestSubmit());
+    await esperar();
+    const editor = () => document.querySelector('dialog[aria-label="Editar plano"][open]');
+    expect(editor().textContent).toContain('Forma inicial');
+    expect(llamadas('gemelo_zona_crear')).toHaveLength(1);
+    await pulsar('Aumentar Ancho');
+    await pulsar('Guardar plano');
+    expect(llamadas('gemelo_iso_guardar')[0].args).toEqual({
+      p_zona_id: 3, p_revision: 0, p_superficie: { w: 25, d: 20, tiles: {} }, p_muebles: [],
+    });
+    expect(editor()).toBeNull();
+    expect(contenedor.querySelector('[aria-label="Elegir almacén"]').textContent).toContain('DEPÓSITO NUEVO');
+    await pulsar('Modo edición');
+    expect(editor().textContent).toContain('Forma inicial');
+    await pulsar('Salir de edición');
+    expect(editor()).toBeNull();
   });
 
   it('el almacenero no tiene botones de estructura ni «+ Nuevo almacén»', async () => {

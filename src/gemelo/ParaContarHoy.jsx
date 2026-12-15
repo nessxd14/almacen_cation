@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { Rotulo } from "./ui";
+import { ClipboardCheck } from "lucide-react";
+import { Boton, Rotulo } from "./ui";
 import { COLOR_ANTIGUEDAD, nivelAntiguedad, plural, rpc, textoAntiguedad } from "../lib/gemelo";
 
 // zonaId null = todos los almacenes (modo celular).
-export default function ParaContarHoy({ zonaId, limite = 6, version, onElegir }) {
+export default function ParaContarHoy({ zonaId, limite = 6, version, onElegir, onIniciar }) {
   const [datos, setDatos] = useState(null);
 
   useEffect(() => {
@@ -35,6 +36,7 @@ export default function ParaContarHoy({ zonaId, limite = 6, version, onElegir })
           </li>
         ))}
       </ul>
+      {onIniciar && <Boton className="mt-3 w-full" tono="primario" onClick={() => onIniciar(datos.cajas)}><ClipboardCheck size={16}/>Iniciar conteo ({datos.cajas.length})</Boton>}
     </section>
   );
 }

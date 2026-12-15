@@ -125,9 +125,8 @@ export function buscarEnTienda(datos, indice, texto, limite = 12) {
   const buscado = normalizar(texto).trim();
   if (!buscado) return [];
   const coincide = (p) => normalizar(p.nombre).includes(buscado) || normalizar(p.sku).includes(buscado);
-  const exhibidos = [...indice.values()].filter(({ producto }) => coincide(producto))
-    .map(({ producto, lugares }) => ({ producto, lugar: lugares[0] }));
-  const sinLugar = (datos?.sin_ubicacion || []).filter(coincide).map((producto) => ({ producto, lugar: null }));
+  const exhibidos = [...indice.values()].filter(({ producto }) => coincide(producto));
+  const sinLugar = (datos?.sin_ubicacion || []).filter(coincide).map((producto) => ({ producto, lugares: [] }));
   return [...exhibidos, ...sinLugar].slice(0, limite);
 }
 

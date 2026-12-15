@@ -1,5 +1,5 @@
 import FotoProductoTienda from "./FotoProductoTienda";
-import { AlertTriangle, ArrowRightLeft, PackagePlus, X } from "lucide-react";
+import { AlertTriangle, ArrowRightLeft, PackagePlus, QrCode, X } from "lucide-react";
 import { Ventana } from "../VentanaFlotante";
 import { Boton } from "../ui";
 import { cantidad, nombreUnidad, plural } from "../../lib/gemelo";
@@ -43,7 +43,7 @@ export function VentanaProductoTienda({ producto, ranura, lugares, permisos, rec
   );
 }
 
-export function VentanaRanuraTienda({ ranura, permisos, rect, disparador, onCerrar, onProducto, onExhibir }) {
+export function VentanaRanuraTienda({ ranura, permisos, rect, disparador, onCerrar, onProducto, onExhibir, onEtiqueta }) {
   const bloqueo = ranura.bloqueo_motivo;
   const huecos = ranura.productos.filter((p) => p.hueco).length;
   return (
@@ -87,6 +87,7 @@ export function VentanaRanuraTienda({ ranura, permisos, rect, disparador, onCerr
         <div className="rounded-xl border border-dashed border-slate-300 p-3.5 text-center text-[13px] text-slate-500">Ranura vacía</div>
       )}
       {permisos.operar && !bloqueo && <Boton tono="primario" onClick={onExhibir}><PackagePlus size={15} aria-hidden="true" />Exhibir producto aquí</Boton>}
+      <Boton onClick={onEtiqueta}><QrCode size={15} aria-hidden="true" />Imprimir etiqueta QR de {ranura.codigo}</Boton>
     </Ventana>
   );
 }

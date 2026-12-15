@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { Maximize2, QrCode, X } from "lucide-react";
+import { ArrowLeft, Maximize2, QrCode, X } from "lucide-react";
 import QRCode from "qrcode";
 import { Boton, Dato, Rotulo } from "./ui";
+import Ocupacion from "./isometrico/Ocupacion";
 import Historial from "./Historial";
 import ParaContarHoy from "./ParaContarHoy";
 import { enlaceFicha } from "../lib/fichaProducto";
@@ -17,39 +18,21 @@ const Cerrar = ({ titulo, onCerrar }) => (
   </div>
 );
 
-const Barra = ({ titulo, porcentaje }) => (
-  <div>
-    <div className="mb-1.5 flex justify-between text-xs text-slate-500"><span>{titulo}</span><span>{porcentaje}%</span></div>
-    <div className="h-2 overflow-hidden rounded-full bg-slate-200">
-      <div className="h-full rounded-full bg-blue-600 transition-all" style={{ width: `${porcentaje}%` }} />
-    </div>
-  </div>
-);
-
 const Antiguedad = ({ caja }) => (
   <span className={`text-xs font-semibold ${COLOR_ANTIGUEDAD[nivelAntiguedad(caja.ultimo_conteo_en)]}`}>
     {textoAntiguedad(caja.ultimo_conteo_en)}
   </span>
 );
 
-export function ResumenZona({ zona, version, onAbrir, onContarHoy }) {
+export function ResumenZona({ zona, version, onAbrir, onAbrirRanura, onContarHoy, onIniciarConteo }) {
   const muebles = zona.muebles.map((m) => ({ mueble: m, ...resumenMueble(m) }));
-  const suma = (campo) => muebles.reduce((s, m) => s + m[campo], 0);
-  const ranuras = suma("ranuras");
   return (
     <div className="gemelo-aparecer flex flex-col gap-4">
-      <Rotulo>Resumen de {zona.codigo}</Rotulo>
-      <div className="grid grid-cols-2 gap-2">
-        <Dato titulo="Muebles" valor={muebles.length} />
-        <Dato titulo="Ranuras" valor={ranuras} nota={plural(suma("ocupadas"), "ocupada", "ocupadas")} />
-        <Dato titulo="Cajas" valor={suma("cajas")} />
-        <Dato titulo="Desfases" valor={suma("desfases")} naranja />
-      </div>
-      <Barra titulo="Ocupación total" porcentaje={ranuras ? Math.round((suma("ocupadas") / ranuras) * 100) : 0} />
-      <ParaContarHoy zonaId={zona.id} version={version} onElegir={onContarHoy} />
+      <Ocupacion muebles={zona.muebles} onAbrirRanura={onAbrirRanura} />
+      <ParaContarHoy zonaId={zona.id} version={version} onElegir={onContarHoy} onIniciar={onIniciarConteo} />
       {muebles.length > 0 && (
-        <div>
-          <Rotulo className="mb-2">Desfases por mueble</Rotulo>
+        <details className="gd-desglose">
+          <summary>Desfases por mueble</summary>
           <div className="flex flex-col gap-1.5">
             {muebles.map(({ mueble, desfases }) => (
               <button key={mueble.id} type="button" onClick={() => onAbrir(mueble.id)}
@@ -62,24 +45,21 @@ export function ResumenZona({ zona, version, onAbrir, onContarHoy }) {
               </button>
             ))}
           </div>
-        </div>
+        </details>
       )}
     </div>
   );
 }
 
-export function ResumenMueble({ mueble }) {
+export function ResumenMueble({ mueble, onAbrirRanura }) {
   const r = resumenMueble(mueble);
   return (
     <div className="gemelo-aparecer flex flex-col gap-4">
-      <Rotulo>Resumen del mueble {mueble.letra}</Rotulo>
+      <Ocupacion muebles={[mueble]} titulo={`Resumen del mueble ${mueble.letra}`} onAbrirRanura={onAbrirRanura} />
       <div className="grid grid-cols-2 gap-2">
         <Dato titulo="Niveles" valor={r.filas} nota={`del 0 al ${Math.max(r.filas - 1, 0)}`} />
-        <Dato titulo="Ranuras" valor={r.ranuras} nota={plural(r.ocupadas, "ocupada", "ocupadas")} />
         <Dato titulo="Cajas" valor={r.cajas} nota="productos ubicados" />
-        <Dato titulo="Desfases" valor={r.desfases} nota="conteo ≠ sistema" naranja />
       </div>
-      <Barra titulo="Ocupación" porcentaje={r.ocupacion} />
       <p className="border-t border-slate-200 pt-3 text-[13px] leading-relaxed text-slate-500">
         Toca una caja para ver su conteo y ubicación, o una ranura para ver qué contiene. El número grande de cada caja es la
         cantidad en su unidad base; el punto naranja marca un conteo pendiente.
@@ -89,7 +69,7 @@ export function ResumenMueble({ mueble }) {
 }
 
 export function PanelRanura({
-  ranura, version, puedeOperar, esAdmin, ocupado, onCaja, onAgregar, onBloquear, onDesbloquear, onEtiqueta, onCerrar,
+  ranura, version, puedeOperar, esAdmin, ocupado, enfocarProducto, onCaja, onAgregar, onBloquear, onDesbloquear, onEtiqueta, onCerrar,
 }) {
   const bloqueo = ranura.bloqueo_motivo;
   return (
@@ -113,10 +93,14 @@ export function PanelRanura({
       )}
       <div className="flex flex-col gap-1.5">
         {ranura.cajas.map((caja) => (
-          <button key={caja.producto_id} type="button" onClick={() => onCaja(ranura, caja)}
+          <button key={caja.producto_id} type="button" autoFocus={enfocarProducto === caja.producto_id} onClick={() => onCaja(caja)}
             className="flex min-h-12 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-left">
             <span className={`w-1.5 self-stretch rounded ${caja.tipo === "libro" ? "bg-violet-600" : "bg-blue-600"}`} />
-            <span className="flex-1 text-[13px] font-medium">{caja.nombre}</span>
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-[13px] font-medium">
+              <span>{caja.nombre}</span>
+              {caja.sku_interno && <small className="text-[11px] text-slate-500">{caja.sku_interno}</small>}
+              {caja.conteo_pendiente && <small className="text-[11px] text-orange-700">Desfase pendiente</small>}
+            </span>
             <span className="flex flex-col items-end leading-tight">
               <span className="gemelo-numero text-lg">{cantidad(caja.cantidad_base)}</span>
               <span className="text-[11px] text-slate-500">{nombreUnidad(caja.unidad_base, caja.cantidad_base)}</span>
@@ -135,7 +119,7 @@ export function PanelRanura({
           ))}
         </div>
       ))}
-      <Boton onClick={() => onEtiqueta(ranura)}><QrCode size={15} aria-hidden="true" />Imprimir etiqueta QR de {ranura.codigo}</Boton>
+      <Boton onClick={onEtiqueta}><QrCode size={15} aria-hidden="true" />Imprimir etiqueta QR de {ranura.codigo}</Boton>
       <Historial ubicacionId={ranura.ubicacion_id} limite={6} version={version} />
     </div>
   );
@@ -149,7 +133,7 @@ function CodigoQr({ enlace }) {
     return { size: qr.modules.size + 4, path: d };
   }, [enlace]);
   return (
-    <svg width="76" height="76" viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Código QR de la etiqueta" shapeRendering="crispEdges" className="flex-none">
+    <svg width="76" height="76" viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Código QR de la ficha del producto" shapeRendering="crispEdges" className="flex-none">
       <rect width={size} height={size} fill="#fff" /><path d={path} fill="#0f1b2d" />
     </svg>
   );
@@ -213,7 +197,7 @@ function Conteo({ caja, ocupado, onContar }) {
 
 export function PanelCaja({
   zona, mueble, ranura, caja, sucursalId, version, puedeOperar, ocupado,
-  onCerrar, onFicha, onTamano, onContar, onMover, onQuitar, onIr, onPrincipal,
+  desdeLista, onVolverRanura, onCerrar, onFicha, onTamano, onContar, onMover, onQuitar, onIr, onPrincipal, onEtiqueta,
 }) {
   const [lugares, setLugares] = useState({ productoId: null, filas: [] });
   useEffect(() => {
@@ -231,6 +215,7 @@ export function PanelCaja({
   return (
     <div className="gemelo-aparecer flex flex-col gap-4">
       <Cerrar titulo="Caja seleccionada" onCerrar={onCerrar} />
+      <Boton autoFocus={desdeLista} onClick={onVolverRanura}><ArrowLeft size={15} aria-hidden="true" />Volver a la ranura {ranura.codigo}</Boton>
       <div className="flex items-center gap-3.5">
         <span className="gemelo-carton h-14 w-[72px]">
           <span className={`gemelo-etiqueta ${caja.tipo === "libro" ? "is-libro" : ""}`}>
@@ -292,11 +277,11 @@ export function PanelCaja({
       <div className="flex items-center gap-3 rounded-2xl border border-dashed border-slate-300 bg-white p-2.5">
         <CodigoQr enlace={enlaceFicha(caja.producto_id, sucursalId)} />
         <div className="min-w-0">
-          <Rotulo>Etiqueta</Rotulo>
-          <div className="gemelo-numero text-2xl leading-tight">{ranura.codigo}</div>
-          <div className="truncate text-xs text-slate-500">{zona.codigo}{caja.sku_interno ? ` · ${caja.sku_interno}` : ""}</div>
+          <Rotulo>QR de la ficha del producto</Rotulo>
+          <div className="mt-1 break-words text-xs text-slate-700">{caja.sku_interno || caja.nombre}</div>
         </div>
       </div>
+      <Boton onClick={onEtiqueta}><QrCode size={15} aria-hidden="true" />Imprimir etiqueta QR de {ranura.codigo}</Boton>
 
       <Historial ubicacionId={ranura.ubicacion_id} limite={5} version={version} />
 

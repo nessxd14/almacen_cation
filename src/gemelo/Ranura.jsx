@@ -1,3 +1,6 @@
+import ResumenRanura from "./ResumenRanura";
+import { sample } from "./isometrico/contenido";
+import { diasDesde } from "../lib/gemelo";
 import Caja from "./Caja";
 import { nivelAntiguedad, resalte } from "../lib/gemelo";
 
@@ -11,25 +14,28 @@ export default function Ranura({ ranura, compacto, seleccion, moviendo, filtro, 
     ranura.bloqueo_motivo && "is-bloqueada",
   ].filter(Boolean).join(" ");
 
+  const grupo = ranura.cajas.map(producto => {
+    const marca = filtro.pedido?.get(`${ranura.ubicacion_id}:${producto.producto_id}`);
+    return {
+      producto, marca, match: filtro.pedido ? marca != null : resalte(producto, filtro),
+      alert: Boolean(producto.conteo_pendiente), days: diasDesde(producto.ultimo_conteo_en) ?? Infinity,
+    };
+  });
+  const { visible } = sample(grupo, filtro.antiguedad ? "age" : "normal");
   return (
-    <div className={clases} style={{ minHeight: compacto ? 74 : 108 }}>
-      {ranura.cajas.map((caja, i) => {
-        const marca = filtro.pedido?.get(`${ranura.ubicacion_id}:${caja.producto_id}`);
+    <div className={clases} data-ranura-gemelo={ranura.ubicacion_id} data-compartida={grupo.length > 1 ? '' : undefined} style={{ minHeight: compacto ? 74 : 108 }}>
+      {visible.map(({producto: caja, marca, match}, i) => {
         return (
           <Caja key={caja.producto_id} caja={caja} codigo={ranura.codigo} compacto={compacto} retraso={i * 70}
             seleccionada={seleccion?.ubicacionId === ranura.ubicacion_id && seleccion.productoId === caja.producto_id}
             moviendo={moviendo?.origen === ranura.ubicacion_id && moviendo.productoId === caja.producto_id}
-            resaltada={filtro.pedido ? marca != null : resalte(caja, filtro)}
+            resaltada={match}
             marca={marca} edad={filtro.antiguedad ? nivelAntiguedad(caja.ultimo_conteo_en) : null}
             onClick={(e) => (moviendo ? onRanura(ranura, e) : onCaja(ranura, caja, e))} />
         );
       })}
-      <button type="button" className="gemelo-hueco" aria-label={`Ranura ${ranura.codigo}`} onClick={(e) => onRanura(ranura, e)}>
-        <span className="font-semibold">{ranura.ranura}</span>
-        {ranura.bloqueo_motivo
-          ? <span className="gemelo-bloqueo">Bloqueada · {ranura.bloqueo_motivo}</span>
-          : moviendo && <span>Soltar aquí</span>}
-      </button>
+      <ResumenRanura codigo={ranura.codigo} bloqueo={ranura.bloqueo_motivo} total={grupo.length} visibles={visible.length}
+        destino={moviendo && "Soltar aquí"} onAbrir={e => onRanura(ranura, e)}/>
     </div>
   );
 }

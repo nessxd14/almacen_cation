@@ -44,12 +44,11 @@ vi.mock('./lib/useAuth', () => ({ useUsuarioActual: () => ({ id: 'u1', nombre: '
 
 let contenedor, root;
 const esperar = (ms = 0) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
-const boton = (texto, base = document.body) => [...base.querySelectorAll('button')]
+const boton = (texto, base = document.body) => [...base.querySelectorAll('button,[role="button"]')]
   .find((b) => b.getAttribute('aria-label') === texto || b.textContent.trim() === texto);
-const botonCon = (texto, base = document.body) => [...base.querySelectorAll('button')].find((b) => b.textContent.includes(texto));
 async function pulsar(elemento) {
   expect(elemento).toBeTruthy();
-  await act(async () => { elemento.click(); });
+  await act(async () => { elemento.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
   await esperar();
 }
 const ventana = () => document.querySelector('[role="dialog"].gemelo-ventana');
@@ -62,7 +61,8 @@ async function montar({ rol = 'admin', ancho = 1400 } = {}) {
   window.happyDOM.setViewport({ width: ancho, height: 900 });
   await act(async () => { root.render(<GemeloDigitalApp />); });
   await esperar();
-  await pulsar(botonCon('Mueble A'));
+  await pulsar(boton('Ventana rápida'));
+  await pulsar(boton('Abrir mueble A'));
 }
 
 beforeEach(() => {
@@ -214,6 +214,7 @@ describe('cierre y movimiento', () => {
     expect(ventana()).toBeNull();
     await pulsar(hueco('A-0-4'));
     expect(ventana()).toBeNull();
+    await pulsar(boton('Mover', document.querySelector('dialog')));
     expect(db.rpcs.find((r) => r.nombre === 'gemelo_mover')?.args).toMatchObject({ p_producto_id: 7, p_origen: 100, p_destino: 103 });
   });
 

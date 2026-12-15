@@ -6,7 +6,7 @@ import GemeloDigitalApp from './GemeloDigitalApp';
 import { useModoGemelo } from './gemelo/useModoGemelo';
 import { MENSAJE_CAMBIO, nivelAntiguedad, textoAntiguedad } from './lib/gemelo';
 
-const db = vi.hoisted(() => ({ rpcs: [], rol: 'admin', errores: {}, codigo: null, porUbicar: 0 }));
+const db = vi.hoisted(() => ({ rpcs: [], rol: 'admin', errores: {}, codigo: null, porUbicar: 0, lineasRepetidas: false }));
 const haceDias = (n) => new Date(Date.now() - n * 86400000).toISOString();
 
 const caja = (id, nombre, cantidad, extra = {}) => ({
@@ -48,7 +48,9 @@ function responder(nombre, args) {
     ] };
     case 'gemelo_historial_ranura': return [{ en: haceDias(1), usuario: 'Beto', texto: 'Colocó RESMA CARTA desde Por ubicar' }];
     case 'gemelo_pedidos_abiertos': return [{ tipo: 'pedido', id: 5, numero: 'PED-1043', cliente: 'Colegio Sur', lineas: 3, creado_en: haceDias(1) }];
-    case 'gemelo_ubicar_pedido': return pedido;
+    case 'gemelo_ubicar_pedido': return db.lineasRepetidas ? {
+      ...pedido, lineas: [...pedido.lineas, { ...pedido.lineas[0], n: 4 }],
+    } : pedido;
     case 'gemelo_por_ubicar': return db.porUbicar ? [{ producto_id: 12, nombre: 'LAPIZ', sku_interno: 'SKU-12', unidad_base: 'unidad', cantidad_base: 6 }] : [];
     case 'gemelo_origenes': return [];
     case 'gemelo_producto': return { producto_id: args.p_producto_id, nombre: 'LAPIZ', unidad_base: 'unidad', por_ubicar_base: db.porUbicar ? 6 : 0, lugares: [] };
@@ -80,13 +82,13 @@ async function montar({ rol = 'admin', ancho = 1400 } = {}) {
   await act(async () => { root.render(<GemeloDigitalApp />); });
   await esperar();
 }
-const boton = (texto, base = document.body) => [...base.querySelectorAll('button')]
+const boton = (texto, base = document.body) => [...base.querySelectorAll('button,[role="button"]')]
   .find((b) => b.getAttribute('aria-label') === texto || b.textContent.trim() === texto);
 const botonCon = (texto, base = document.body) => [...base.querySelectorAll('button')].find((b) => b.textContent.includes(texto));
 async function pulsar(elemento) {
   const destino = typeof elemento === 'string' ? boton(elemento) : elemento;
   expect(destino, `no se encontró ${elemento}`).toBeTruthy();
-  await act(async () => { destino.click(); });
+  await act(async () => { destino.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
   await esperar();
 }
 const llamadas = (nombre) => db.rpcs.filter((r) => r.nombre === nombre);
@@ -100,7 +102,7 @@ async function escanear(codigo) {
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-  Object.assign(db, { rpcs: [], errores: {}, codigo: null, porUbicar: 1 });
+  Object.assign(db, { rpcs: [], errores: {}, codigo: null, porUbicar: 1, lineasRepetidas: false });
   window.history.replaceState(null, '', '/');
   contenedor = document.createElement('div');
   document.body.appendChild(contenedor);
@@ -122,13 +124,22 @@ describe('antigüedad del conteo', () => {
     await montar();
     await pulsar('Antigüedad del conteo');
     expect(texto()).toContain('1 caja atrasada en HUECO');
+    const leyenda = contenedor.querySelector('.gd-leyenda');
+    expect(leyenda.getAttribute('aria-label')).toBe('Antigüedad del último conteo');
+    expect(leyenda.textContent).toContain('Más de 30 días o nunca');
+    await pulsar('Planta');
+    expect(contenedor.querySelector('[data-id="A"] [data-antiguedad="vieja"]')).toBeTruthy();
+    await pulsar('Lista de muebles');
     expect(contenedor.querySelector('.gemelo-celda.is-edad-vieja')).toBeTruthy();
     await pulsar('Abrir mueble A');
     expect(cajaDe('RESMA CARTA').classList.contains('is-edad-reciente')).toBe(true);
     expect(cajaDe('CUADERNO').classList.contains('is-edad-vieja')).toBe(true);
     await pulsar(botonCon('Desfases ('));
-    expect(texto()).not.toContain('Último conteo:');
+    expect(leyenda.getAttribute('aria-label')).toBe('Leyenda de ocupación');
+    expect(leyenda.textContent).not.toContain('Más de 30 días o nunca');
     expect(cajaDe('CUADERNO').classList.contains('is-edad-vieja')).toBe(false);
+    await pulsar('Ocupación');
+    expect(boton('Ocupación').getAttribute('aria-pressed')).toBe('true');
   });
 
   it('«Para contar hoy» respeta el orden recibido y salta a la caja', async () => {
@@ -142,6 +153,21 @@ describe('antigüedad del conteo', () => {
     expect(cajaDe('TIZA BLANCA').classList.contains('is-seleccionada')).toBe(true);
     expect(texto()).toContain('Historial de la ranura');
     expect(llamadas('gemelo_historial_ranura').at(-1).args).toEqual({ p_ubicacion_id: 200, p_limit: 5 });
+  });
+});
+
+describe('sesión de conteo del resumen', () => {
+  it('sigue el orden de la lista del servidor después de confirmar el primer saldo', async () => {
+    await montar({ rol: 'almacenero' });
+    await pulsar('Iniciar conteo (2)');
+    expect(texto()).toContain('Conteo 1 de 2');
+    await pulsar('Conteo correcto');
+    expect(llamadas('gemelo_conteo_registrar')[0].args).toMatchObject({ p_producto_id: 8, p_ubicacion_id: 100 });
+    expect(texto()).toContain('Conteo 2 de 2');
+    expect(detalle().textContent).toContain('TIZA BLANCA');
+    await pulsar('Conteo correcto');
+    expect(llamadas('gemelo_conteo_registrar')[1].args).toMatchObject({ p_producto_id: 9, p_ubicacion_id: 200 });
+    expect(texto()).not.toContain('Terminar sesión de conteo');
   });
 });
 
@@ -178,6 +204,19 @@ describe('ubicación principal y ranura bloqueada', () => {
     expect(llamadas('gemelo_ranura_desbloquear')[0].args).toEqual({ p_ubicacion_id: 101 });
   });
 
+  it('abre la ranura bloqueada directamente desde el resumen de zona', async () => {
+    await montar({ rol: 'almacenero' });
+    await pulsar(detalle().querySelector('.gd-bloqueos > button'));
+    const lista = detalle().querySelector('ul[aria-label="Ranuras bloqueadas"]');
+    const aviso = lista.querySelector('button');
+    expect(aviso.textContent).toContain('A-0-2');
+    expect(aviso.textContent).toContain('Rota');
+    await pulsar(aviso);
+    expect(detalle().textContent).toContain('Bloqueada · Rota');
+    expect(contenedor.querySelector('[data-ranura-gemelo="101"]').classList.contains('is-seleccionada')).toBe(true);
+    expect(boton('Desbloquear ranura')).toBeUndefined();
+  });
+
   it('bloquear es solo del admin y el gerente no opera', async () => {
     await montar({ rol: 'almacenero' });
     await pulsar('Abrir mueble A');
@@ -204,7 +243,7 @@ describe('ubicación principal y ranura bloqueada', () => {
 });
 
 describe('Por ubicar', () => {
-  it('«Colocar» pasa a mover y la ranura tocada recibe la caja', async () => {
+  it('«Colocar» permite confirmar una parte del saldo en la ranura elegida', async () => {
     await montar({ rol: 'almacenero' });
     expect(texto()).toContain('Reordenamiento · 25% ubicado');
     await pulsar(botonCon('Por ubicar: 1 caja'));
@@ -213,17 +252,47 @@ describe('Por ubicar', () => {
     expect(texto()).toContain('Moviendo LAPIZ desde Por ubicar — toca la ranura destino');
     await pulsar('Abrir mueble A');
     await pulsar('Ranura A-0-3');
-    expect(llamadas('gemelo_colocar')[0].args).toEqual({ p_producto_id: 12, p_ubicacion_destino: 102, p_cantidad_base: 6 });
+    const dialogo = () => document.querySelector('dialog[aria-label="Confirmar destino"]');
+    expect(dialogo().textContent).toContain('desde Por ubicar a HUECO · A-0-3');
+    await pulsar(boton('Elegir otro destino', dialogo()));
+    expect(llamadas('gemelo_colocar')).toHaveLength(0);
+    await pulsar('Ranura A-0-3');
+    const input = dialogo().querySelector('input[type="number"]');
+    const fijarValor = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+    await act(async () => { fijarValor.call(input, '2.5'); input.dispatchEvent(new Event('input', { bubbles: true })); });
+    await pulsar(boton('Colocar', dialogo()));
+    expect(llamadas('gemelo_colocar')[0].args).toEqual({ p_producto_id: 12, p_ubicacion_destino: 102, p_cantidad_base: 2.5 });
   });
 
-  it('desde una ranura coloca directamente', async () => {
+  it('desde una ranura permite revisar la caja y confirmar todo el saldo', async () => {
     await montar();
     await pulsar('Abrir mueble A');
     await pulsar('Ranura A-0-3');
     await pulsar('+ Agregar caja a esta ranura');
     expect(document.querySelector('dialog').textContent).toContain('Elegir caja para HUECO · A-0-3');
-    await pulsar('Colocar aquí');
-    expect(llamadas('gemelo_colocar')[0].args).toEqual({ p_producto_id: 12, p_ubicacion_destino: 102, p_cantidad_base: 6 });
+    const dialogo = document.querySelector('dialog');
+    await pulsar(botonCon('LAPIZ', dialogo));
+    expect(llamadas('gemelo_colocar')).toHaveLength(0);
+    expect(dialogo.querySelector('input[type="number"]').value).toBe('6');
+    db.errores.gemelo_colocar = 'Cambió el saldo en Por ubicar.';
+    await pulsar('Colocar en HUECO · A-0-3');
+    expect(dialogo.querySelector('[role="alert"]').textContent).toBe('Cambió el saldo en Por ubicar.');
+    expect(dialogo.querySelector('input[type="number"]').value).toBe('6');
+    delete db.errores.gemelo_colocar;
+    await pulsar('Colocar en HUECO · A-0-3');
+    expect(llamadas('gemelo_colocar')).toHaveLength(2);
+    expect(llamadas('gemelo_colocar')[1].args).toEqual({ p_producto_id: 12, p_ubicacion_destino: 102, p_cantidad_base: 6 });
+  });
+
+  it('desde Por ubicar permite asignar la ranura sin trasladar saldo', async () => {
+    await montar({ rol: 'almacenero' });
+    await pulsar(botonCon('Por ubicar: 1 caja'));
+    await pulsar(boton('Colocar', document.querySelector('dialog')));
+    await pulsar('Abrir mueble A');
+    await pulsar('Ranura A-0-3');
+    await pulsar(document.querySelector('dialog input[type="checkbox"]'));
+    await pulsar('Asignar destino');
+    expect(llamadas('gemelo_colocar')[0].args).toEqual({ p_producto_id: 12, p_ubicacion_destino: 102, p_cantidad_base: 0 });
   });
 
   it('avisa cuando no queda nada', async () => {
@@ -234,7 +303,45 @@ describe('Por ubicar', () => {
   });
 });
 
+it('la actividad de la sesión solo muestra operaciones exitosas y ordena primero la última', async () => {
+  await montar();
+  const actividad = () => document.querySelector('dialog[aria-label="Actividad de la sesión"]');
+  await pulsar('Actividad de la sesión');
+  expect(actividad().textContent).toContain('Aún no hay operaciones confirmadas');
+  await pulsar('Cerrar actividad');
+
+  await pulsar('Abrir mueble A');
+  await pulsar('Ranura A-0-3');
+  db.errores.gemelo_ranura_bloquear = 'Cambió la ranura.';
+  await pulsar('En limpieza');
+  await pulsar('Actividad de la sesión');
+  expect(actividad().querySelector('ol')).toBeNull();
+  await pulsar('Cerrar actividad');
+
+  delete db.errores.gemelo_ranura_bloquear;
+  await pulsar('Reservada');
+  await pulsar('Ranura A-0-2');
+  await pulsar('Desbloquear ranura');
+  await pulsar('Actividad de la sesión');
+  const entradas = [...actividad().querySelectorAll('li')].map(li => li.firstElementChild.textContent);
+  expect(entradas).toEqual(['Ranura A-0-2 desbloqueada', 'Ranura A-0-3 bloqueada · Reservada']);
+});
+
 describe('ubicar pedido', () => {
+  it('agrupa el recorrido por almacén, mantiene los números y abre la ranura elegida', async () => {
+    await montar();
+    await pulsar('Ubicar pedido');
+    await pulsar(botonCon('Pedido PED-1043', document.querySelector('dialog')));
+    await pulsar('Recorrido sugerido');
+    const recorrido = document.querySelector('dialog');
+    expect(recorrido.textContent).toContain('Línea 3 · GOMA · Sin ubicación');
+    const destinos = [...recorrido.querySelectorAll('ol button')];
+    expect(destinos.map(b => b.querySelector('b').textContent)).toEqual(['1', '2']);
+    await pulsar(destinos[1]);
+    expect(document.querySelector('dialog')).toBeNull();
+    expect(cajaDe('TIZA BLANCA').querySelector('.gemelo-linea').textContent).toBe('2');
+  });
+
   it('muestra el banner, numera las cajas, cuenta por almacén y marca lo que no tiene ubicación', async () => {
     await montar();
     await pulsar('Ubicar pedido');
@@ -243,6 +350,7 @@ describe('ubicar pedido', () => {
     expect([...contenedor.querySelectorAll('nav[aria-label="Almacenes"] [title$="del pedido"]')].map((e) => e.textContent)).toEqual(['1', '1']);
     expect(texto()).toContain('Sin ubicación');
     expect(texto()).toContain('+1 más');
+    await pulsar('Lista de muebles');
     expect(contenedor.querySelector('.gemelo-celda.is-pedido')).toBeTruthy();
     await pulsar('Abrir mueble A');
     expect(cajaDe('RESMA CARTA').querySelector('.gemelo-linea').textContent).toBe('1');
@@ -259,6 +367,24 @@ describe('ubicar pedido', () => {
     expect(llamadas('gemelo_ubicar_pedido')[0].args).toEqual({ p_tipo: 'pedido', p_id: 5 });
     await pulsar('Cerrar pedido');
     expect(window.location.search).toBe('?tab=gemelo');
+  });
+
+  it('mantiene visible el mueble del pedido y conserva las líneas que comparten caja', async () => {
+    db.lineasRepetidas = true;
+    await montar();
+    await pulsar(botonCon('Desfases ('));
+    await pulsar('Ubicar pedido');
+    await pulsar(botonCon('Pedido PED-1043', document.querySelector('dialog')));
+    expect(boton('Ocupación').getAttribute('aria-pressed')).toBe('true');
+    await pulsar(botonCon('Desfases ('));
+    const figura = boton('Abrir mueble A');
+    expect(figura.getAttribute('opacity')).toBe('1');
+    await pulsar(figura);
+    const caja = cajaDe('RESMA CARTA');
+    expect(caja.querySelector('.gemelo-linea').textContent).toBe('1, 4');
+    expect(caja.getAttribute('aria-label')).toContain('líneas 1, 4 del pedido');
+    await pulsar('Cerrar pedido');
+    expect(cajaDe('RESMA CARTA').querySelector('.gemelo-linea')).toBeNull();
   });
 });
 
@@ -309,7 +435,7 @@ describe('modos de pantalla', () => {
     await pulsar('Resumen de HUECO');
     expect(detalle().textContent).toContain('Panel');
     await pulsar('Cerrar panel');
-    await pulsar(botonCon('Mueble A'));
+    await pulsar(boton('Abrir mueble A'));
     expect(boton('Resumen del mueble')).toBeTruthy();
     await pulsar(cajaDe('RESMA CARTA'));
     expect(detalle().textContent).toContain('Caja seleccionada');
@@ -335,6 +461,7 @@ describe('modos de pantalla', () => {
 describe('celular', () => {
   it('el QR de ranura la abre; un código de producto muestra la pista', async () => {
     await montar({ rol: 'almacenero', ancho: 390 });
+    await pulsar('Modo celular');
     expect(texto()).toContain('Por ubicar · 1 caja');
     await escanear('https://app/productos/12/ficha?sucursal=1');
     expect(texto()).toContain('Ese código es de un producto. Escanea la etiqueta de la ranura.');
@@ -345,21 +472,34 @@ describe('celular', () => {
     expect(boton('+ Colocar caja aquí')).toBeTruthy();
   });
 
-  it('contar: «Conteo correcto» o «Ajustar al conteo»', async () => {
+  it('revisa una cantidad decimal en la caja elegida antes de ajustar y devuelve el foco', async () => {
     await montar({ rol: 'almacenero', ancho: 390 });
+    await pulsar('Modo celular');
     await escanear('GEMELO:U:100');
-    await pulsar('Contar');
+    const tarjeta = () => [...contenedor.querySelectorAll('main article')].find(a => a.textContent.includes('SKU-8'));
+    await pulsar(boton('Contar', tarjeta()));
     expect(boton('Conteo correcto')).toBeTruthy();
-    await pulsar('−10');
+    const input = contenedor.querySelector('input[aria-label="Cantidad contada"]');
+    const valor = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+    await act(async () => { valor.call(input, '3.125'); input.dispatchEvent(new Event('input', { bubbles: true })); });
     expect(boton('Conteo correcto')).toBeUndefined();
-    expect(texto()).toContain('Se registrará como ajuste de −10 unidades.');
     await pulsar('Ajustar al conteo');
-    expect(llamadas('gemelo_conteo_registrar')[0].args).toEqual({ p_producto_id: 7, p_ubicacion_id: 100, p_contado_base: 30, p_sistema_visto: 40 });
+    const revision = () => document.querySelector('dialog[aria-label="Revisar diferencia"][open]');
+    expect(revision().textContent).toContain('CUADERNO · A-0-1');
+    expect(llamadas('gemelo_conteo_registrar')).toHaveLength(0);
+    await pulsar(boton('Cancelar', revision()));
+    expect(input.value).toBe('3.125');
+    expect(llamadas('gemelo_conteo_registrar')).toHaveLength(0);
+    await pulsar('Ajustar al conteo');
+    await pulsar(boton('Confirmar ajuste', revision()));
+    expect(llamadas('gemelo_conteo_registrar')[0].args).toEqual({ p_producto_id: 8, p_ubicacion_id: 100, p_contado_base: 3.125, p_sistema_visto: 3 });
+    expect(document.activeElement).toBe(boton('Contar', tarjeta()));
     expect(texto()).toContain('+ Colocar caja aquí');
   });
 
   it('colocar con «Solo asignar» no mueve stock; sin stock en Por ubicar queda forzado', async () => {
     await montar({ rol: 'almacenero', ancho: 390 });
+    await pulsar('Modo celular');
     await escanear('GEMELO:U:102');
     await pulsar('+ Colocar caja aquí');
     await escanear('777');
@@ -378,6 +518,7 @@ describe('celular', () => {
 
   it('mover: escanea el destino y confirma', async () => {
     await montar({ rol: 'almacenero', ancho: 390 });
+    await pulsar('Modo celular');
     await escanear('GEMELO:U:100');
     await pulsar('Mover');
     await escanear('GEMELO:U:102');
@@ -388,6 +529,7 @@ describe('celular', () => {
 
   it('el gerente solo lee', async () => {
     await montar({ rol: 'gerente', ancho: 390 });
+    await pulsar('Modo celular');
     await escanear('GEMELO:U:100');
     expect(boton('Contar')).toBeUndefined();
     expect(boton('Mover')).toBeUndefined();

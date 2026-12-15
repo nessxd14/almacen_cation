@@ -150,6 +150,38 @@ const otraE=await uno('select id from exhibicion_producto where ranura_id=$1',[o
 await como(REPONEDOR);
 if(await uno('select tienda_turno_actual()')!==null) await falla('select tienda_conteo_lugar_registrar($1,3)',[otraE],/fuera de tu/);
 await como(ADMIN);
+// El resumen consulta solo los lugares vigentes habilitados para el usuario.
+const resumenRuta = "20261213223000_gemelo_tienda_conteo_hoy";
+const resumenSql = leer("../../supabase/migrations/" + resumenRuta + ".sql");
+const resumenEnsayo = leer("../../supabase/ensayos/" + resumenRuta + "_ENSAYO.sql");
+assert.ok(resumenEnsayo.replaceAll("\r","").includes(resumenSql.trim().replaceAll("\r","")));
+await assert.rejects(db.exec(resumenEnsayo), /ENSAYO OK · pendientes \d+ · muestra \d+/);
+await db.exec("rollback");
+assert.equal(await uno("select to_regprocedure('public.tienda_conteo_hoy(integer)')"),null);
+await db.exec(resumenSql);
+const permisosResumen = (await db.query(leer("../../supabase/tests/" + resumenRuta + "_VERIFICAR.sql"))).rows;
+assert.equal(permisosResumen.length, 2);
+assert.ok(permisosResumen.every(p=>p.prosecdef && !p.anon && p.autenticado && p.servicio));
+
+// Una sesión tomada ya puede enviarse. Esta regresión corre aunque el reloj esté fuera de turno.
+await db.exec("begin");
+try {
+  const propuestas = await uno("select tienda_conteo_lugares(1)");
+  const filas = propuestas.filter(l=>l.mueble_id===m).map(l=>({ asignacion_id:l.asignacion_id,cantidad:0 }));
+  assert.equal(filas.length, 2);
+  const cicloPrueba = await uno(`insert into tienda_conteo_ciclico(mueble_id,ciclo_fecha,turno,estado,tomado_por,tomado_en,productos)
+    values($1,current_date-1,'MANANA','TOMADO',$2,now(),$3) returning id`,[m,ADMIN,JSON.stringify(filas)]);
+  const enviar = "select tienda_conteo_ciclico_enviar($1,$2)";
+  await db.exec("savepoint intento_ciclo");
+  await falla(enviar,[cicloPrueba,JSON.stringify([filas[0],filas[0]])],/Cuenta cada ranura una sola vez/);
+  await db.exec("rollback to intento_ciclo; release intento_ciclo");
+  const saldoCiclo = await stock(), kardexCiclo = await kardex();
+  await db.query(enviar,[cicloPrueba,JSON.stringify(filas)]);
+  assert.equal(await uno("select estado from tienda_conteo_ciclico where id=$1",[cicloPrueba]),"COMPLETADO");
+  assert.equal(await stock(),saldoCiclo);
+  assert.equal(await kardex(),kardexCiclo);
+} finally { await db.exec("rollback"); }
+
 const turnoActual=await uno('select tienda_turno_actual()');
 if(turnoActual){
  const ciclo=await uno("insert into tienda_conteo_ciclico(mueble_id,ciclo_fecha,turno) values($1,(now() at time zone 'America/La_Paz')::date,$2) returning id",[m,turnoActual]);
@@ -202,4 +234,44 @@ await db.exec(leer('./ENSAYO_conteo_mueble_ajuste.sql'));
 console.log('Ajuste PGlite OK: parcial, diferencia guardada, reponedor confirma, doble env?o, coincide, venta intermedia libre, cero, negativo, vigencia, permisos');
 console.log('B1 PGlite OK: cero, parcial, recuento, anulación, mover, permisos, stock/kardex');
 await db.exec(leer('./ENSAYO_conteo_por_mueble.sql'));
+
+const muebleResumen = await uno("select tienda_mueble_crear(null,'Resumen','pared',1,1,4)");
+const lugaresResumen = (await db.query("select id from exhibicion_ranura where mueble_id=$1 order by id",[muebleResumen])).rows;
+await db.query("select tienda_exhibir(3,$1)",[lugaresResumen[0].id]);
+await db.query("select tienda_exhibir(3,$1)",[lugaresResumen[1].id]);
+await db.query("select tienda_exhibir(5,$1)",[lugaresResumen[2].id]);
+const resumenInicio = await uno("select tienda_conteo_hoy(20)");
+const [sinConteo, conMovimientos, reciente] = await Promise.all(lugaresResumen.slice(0,3).map(l =>
+  uno("select id from exhibicion_producto where ranura_id=$1",[l.id])));
+await db.query("update exhibicion_producto set creado_en=now()-interval '9 days' where id=$1",[conMovimientos]);
+const movido = await uno("select tienda_conteo_lugar_registrar($1,2)",[conMovimientos]);
+await uno("select tienda_conteo_lugar_registrar($1,0)",[reciente]);
+await db.query("update tienda_conteo_lugar set contado_en=now()-interval '30 minutes' where id=$1",[movido]);
+await db.exec("insert into kardex_transacciones(producto_id,ubicacion_id,cantidad,tipo_movimiento) values(3,70,1,'ENTRADA')");
+const revisarResumen = () => uno("select tienda_conteo_hoy(20)");
+const pendientes = (await revisarResumen()).lugares;
+assert.equal(pendientes.find(l=>l.asignacion_id===sinConteo)?.motivo,"sin_conteo");
+assert.equal(pendientes.find(l=>l.asignacion_id===conMovimientos)?.motivo,"movimientos");
+assert.equal(pendientes.find(l=>l.asignacion_id===reciente),undefined,"un conteo reciente sin movimientos posteriores no se propone");
+// Simula antigüedad para un producto sin movimientos de Tienda posteriores.
+await db.query("select tienda_exhibir(4,$1)",[lugaresResumen[3].id]);
+const libroExhibido=await uno("select id from exhibicion_producto where ranura_id=$1",[lugaresResumen[3].id]);
+await db.query("update exhibicion_producto set creado_en=now()-interval '9 days' where id=$1",[libroExhibido]);
+const libroContado=await uno("select tienda_conteo_lugar_registrar($1,0)",[libroExhibido]);
+await db.query("update tienda_conteo_lugar set contado_en=now()-interval '8 days' where id=$1",[libroContado]);
+const resumenCompleto=await revisarResumen();
+assert.equal(resumenCompleto.lugares.find(l=>l.asignacion_id===libroExhibido)?.motivo,"antiguo");
+assert.equal(resumenCompleto.pendientes,resumenInicio.pendientes);
+const limitado=await uno("select tienda_conteo_hoy(1)");
+assert.equal(limitado.pendientes,resumenCompleto.pendientes);
+assert.deepEqual(limitado.lugares,resumenCompleto.lugares.slice(0,1));
+await falla("select tienda_conteo_hoy(21)",[],/admite entre 1 y 20/);
+await como(VENDEDOR);
+await falla("select tienda_conteo_hoy(3)",[],/Solo admin o reponedor/);
+await como(REPONEDOR);
+if (await uno("select tienda_turno_actual()")!==null) {
+  assert.ok((await revisarResumen()).lugares.every(l=>![sinConteo,conMovimientos,libroExhibido].includes(l.asignacion_id)),
+    "los muebles fuera de la asignación no aparecen");
+}
+console.log("Resumen de conteo OK · permisos, asignación, orden y límite");
 await db.close();

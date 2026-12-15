@@ -34,7 +34,7 @@ export function usePantallaCompleta(bloqueado) {
   useEffect(() => {
     if (!activa || bloqueado) return undefined;
     const salirConEscape = (e) => {
-      if (e.key !== "Escape" || document.querySelector("dialog[open]")) return;
+      if (e.key !== "Escape" || document.fullscreenElement || document.querySelector("dialog[open]")) return;
       if (e.target?.closest?.("input, textarea, select, [contenteditable='true']")) return;
       elegir(false);
     };
@@ -49,5 +49,8 @@ export function usePantallaCompleta(bloqueado) {
     nav?.setTab(nav.tabAnterior || "inventario");
   }, [fijar, nav]);
 
-  return { disponible: Boolean(fijar), activa, alternar: () => elegir(!activa), volver };
+  const textoMenu = document.fullscreenEnabled && document.documentElement.requestFullscreen
+    ? (activa ? "Mostrar menú" : "Ocultar menú")
+    : (activa ? "Salir de pantalla completa" : "Pantalla completa");
+  return { disponible: Boolean(fijar), activa, alternar: () => elegir(!activa), volver, textoMenu };
 }

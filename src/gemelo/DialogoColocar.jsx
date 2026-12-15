@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import CatalogDialog from "../CatalogDialog";
 import ImagenProducto from "../ImagenProducto";
@@ -9,7 +9,6 @@ import { cantidad, conUnidad, nombreUnidad, plural, rpc } from "../lib/gemelo";
 
 const LIMITE = 100;
 
-// accion = botón que coloca todo de una vez; tocar la fila deja elegir la cantidad.
 function Fila({ producto, accion, onAccion, onElegir }) {
   const contenido = (
     <>
@@ -55,6 +54,8 @@ export default function DialogoColocar({ destino, avance, porUbicar, puedeOperar
   const [origenId, setOrigenId] = useState(null);
   const [valor, setValor] = useState("");
   const [soloAsignar, setSoloAsignar] = useState(false);
+  const [errorColocacion, setErrorColocacion] = useState("");
+  const ultimaEleccion = useRef(0);
   const clave = `${desde ?? ""}|${texto}`;
 
   useEffect(() => {
@@ -89,16 +90,24 @@ export default function DialogoColocar({ destino, avance, porUbicar, puedeOperar
   }
 
   async function elegir(producto) {
+    const eleccion = ++ultimaEleccion.current;
     let origenes;
     try {
-      origenes = origenesDe((await rpc("gemelo_producto", { p_producto_id: producto.producto_id }))?.lugares);
+      const ficha = await rpc("gemelo_producto", { p_producto_id: producto.producto_id });
+      if (eleccion !== ultimaEleccion.current) return;
+      origenes = origenesDe(ficha?.lugares);
+      const saldoPorUbicar = Number(ficha?.por_ubicar_base);
+      if (saldoPorUbicar > 0 && !origenes.some(o => o.origenId === null)) {
+        origenes.unshift({ origenId: null, etiqueta: "Por ubicar", saldo: saldoPorUbicar });
+      }
     } catch (e) {
-      setLista((l) => ({ ...l, error: e.message }));
+      if (eleccion === ultimaEleccion.current) setLista((l) => ({ ...l, error: e.message }));
       return;
     }
     // El origen que se estaba mirando; si ahí no hay, el primero con stock.
     const id = origenes.some((o) => o.origenId === desde) ? desde : origenes[0]?.origenId ?? null;
     const completo = { ...producto, origenes, origenId: id };
+    setErrorColocacion("");
     setElegido(completo);
     tomarDe(completo, id);
   }
@@ -111,11 +120,18 @@ export default function DialogoColocar({ destino, avance, porUbicar, puedeOperar
   const cargando = lista.clave !== clave;
   const titulo = destino ? `Elegir caja para ${destino.etiqueta}` : desde === null ? "Por ubicar" : "Ubicaciones anteriores";
   const nombreDesde = desde === null ? "Por ubicar" : etiquetaUbicacion(antiguas.find((o) => o.ubicacion_id === desde));
-  const colocarTodo = (producto) => {
+  const elegirRanura = (producto) => {
     if (ocupado) return;
-    if (destino) onColocar(producto, Number(producto.cantidad_base), desde);
-    else onElegirRanura({ ...producto, origenId: desde, origenNombre: nombreDesde });
+    onElegirRanura({ ...producto, origenId: desde, origenNombre: nombreDesde });
   };
+
+  async function confirmarColocacion(evento) {
+    evento.preventDefault();
+    if (!valido || ocupado) return;
+    setErrorColocacion("");
+    const { error } = await onColocar(elegido, soloAsignar ? 0 : traer, origenId);
+    if (error) setErrorColocacion(error);
+  }
 
   return (
     <CatalogDialog onClose={onCerrar} label={titulo} className="gemelo-dialogo !w-[min(540px,calc(100vw-24px))]">
@@ -149,7 +165,7 @@ export default function DialogoColocar({ destino, avance, porUbicar, puedeOperar
               className="h-11 rounded-lg border border-slate-300 px-3 text-sm" />
             {puedeOperar && (
               <p className="text-xs text-slate-500">
-                {destino ? "Toca «Colocar aquí» para traer todo, o la caja para elegir cuánto." : "Toca «Colocar» y después la ranura destino en el mueble."}
+                {destino ? "Elige una caja para confirmar la cantidad." : "Toca «Colocar» y después la ranura destino en el mueble."}
               </p>
             )}
             {lista.error && <p role="alert" className="text-xs text-red-700">{lista.error}</p>}
@@ -163,8 +179,8 @@ export default function DialogoColocar({ destino, avance, porUbicar, puedeOperar
               {lista.enOrigen.length > 0 && (
                 <ul className="flex flex-col gap-1.5">
                   {lista.enOrigen.map((p) => (
-                    <Fila key={p.producto_id} producto={p} onElegir={puedeOperar && destino ? elegir : null}
-                      accion={destino ? "Colocar aquí" : "Colocar"} onAccion={puedeOperar && !cargando ? colocarTodo : null} />
+                    <Fila key={p.producto_id} producto={p} onElegir={puedeOperar && !cargando && destino ? elegir : null}
+                      accion="Colocar" onAccion={puedeOperar && !cargando && !destino ? elegirRanura : null} />
                   ))}
                 </ul>
               )}
@@ -178,7 +194,7 @@ export default function DialogoColocar({ destino, avance, porUbicar, puedeOperar
             </div>
           </>
         ) : (
-          <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (valido) onColocar(elegido, soloAsignar ? 0 : traer, origenId); }}>
+          <form className="flex flex-col gap-3" onSubmit={confirmarColocacion}>
             <div className="rounded-xl border border-slate-200 p-3">
               <div className="text-sm font-semibold">{elegido.nombre}</div>
               <div className="mt-1 text-[13px] text-slate-600">En {nombreOrigen}: {cantidad(disponible)} {nombreUnidad(elegido.unidad_base, disponible)}</div>
@@ -200,6 +216,7 @@ export default function DialogoColocar({ destino, avance, porUbicar, puedeOperar
                 onChange={(e) => setValor(e.target.value)} className="h-11 rounded-lg border border-slate-300 px-3 text-base disabled:opacity-50" />
             </label>
             {!soloAsignar && traer > disponible && <p role="alert" className="text-xs text-red-700">No hay tanto en {nombreOrigen}.</p>}
+            {errorColocacion && <p role="alert" className="text-sm text-red-700">{errorColocacion}</p>}
             <label className="flex items-center gap-2 text-[13px]">
               <input type="checkbox" checked={soloAsignar} disabled={!(disponible > 0)} onChange={(e) => setSoloAsignar(e.target.checked)} />
               Solo asignar ubicación (sin mover stock)

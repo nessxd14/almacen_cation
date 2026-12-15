@@ -1,4 +1,8 @@
-import { ChevronLeft, MapPin, Pencil, QrCode } from "lucide-react";
+import ResumenRanura from "../ResumenRanura";
+import { sample } from "../isometrico/contenido";
+import { diasDesde } from "../../lib/gemelo";
+import { useState } from "react";
+import { BookOpen, Package, Pencil, QrCode } from "lucide-react";
 import { Boton } from "../ui";
 import { abreviaturaUnidad, cantidad, nivelAntiguedad, plural } from "../../lib/gemelo";
 import {
@@ -6,10 +10,12 @@ import {
 } from "../../lib/tienda";
 
 
-function Ficha({ producto, ranura, seleccion, moviendo, filtro, retraso, onClick }) {
+function Ficha({ producto, ranura, seleccion, moviendo, filtro, hallado, compacto, retraso, onClick }) {
+  const [fotosFallidas, setFotosFallidas] = useState([]);
   const estado = estadoMinimo(producto);
-  const buscando = filtro.texto.trim();
-  const hallado = buscando ? coincideTexto(producto, buscando) : filtro.huecos ? Boolean(producto.hueco) : null;
+  const buscando = Boolean(filtro.texto.trim());
+  const foto = [producto.imagen_miniatura_url, producto.imagen_url].find(url => url && !fotosFallidas.includes(url));
+  const IconoProducto = producto.tipo === "libro" ? BookOpen : Package;
   const seleccionada = seleccion?.ranuraId === ranura.id && seleccion.productoId === producto.id;
   const enMovimiento = moviendo?.productoId === producto.id && moviendo.desde === ranura.id;
   const clases = [
@@ -32,6 +38,10 @@ function Ficha({ producto, ranura, seleccion, moviendo, filtro, retraso, onClick
     <button type="button" className={clases} aria-label={etiqueta} title={etiqueta} aria-pressed={seleccionada || undefined}
       style={{ animationDelay: `${retraso}ms` }} onClick={onClick}>
       <span className="gemelo-ficha-franja" style={{ background: colorTipo(producto) }} />
+      {!compacto && <span className="gemelo-ficha-imagen" aria-hidden="true">
+        {foto ? <img src={foto} alt="" loading="lazy" decoding="async" onError={() => setFotosFallidas(actual => [...actual, foto])} />
+          : <IconoProducto size={19} strokeWidth={1.5} style={{ color: colorTipo(producto) }} />}
+      </span>}
       <span className="gemelo-ficha-nombre">{producto.nombre}</span>
       <span className="gemelo-ficha-total">{total}</span>
       {producto.hueco && <span className="gemelo-ficha-aviso" aria-hidden="true">Se acaba</span>}
@@ -39,7 +49,7 @@ function Ficha({ producto, ranura, seleccion, moviendo, filtro, retraso, onClick
   );
 }
 
-function RanuraTienda({ ranura, seleccion, moviendo, filtro, onRanura, onProducto }) {
+function RanuraTienda({ ranura, seleccion, moviendo, filtro, compacto, onRanura, onProducto }) {
   const seleccionada = seleccion?.ranuraId === ranura.id && seleccion.productoId == null;
   const destino = moviendo && !ranura.bloqueo_motivo;
   const clases = [
@@ -49,37 +59,37 @@ function RanuraTienda({ ranura, seleccion, moviendo, filtro, onRanura, onProduct
     destino && "is-destino",
     ranura.bloqueo_motivo && "is-bloqueada",
   ].filter(Boolean).join(" ");
+  const buscando = filtro.texto.trim();
+  const grupo = ranura.productos.map(producto => ({
+    producto, match: buscando ? coincideTexto(producto, buscando) : filtro.huecos ? Boolean(producto.hueco) : null,
+    alert: Boolean(producto.hueco), days: diasDesde(producto.ultimo_conteo_en) ?? Infinity,
+  }));
+  const { visible } = sample(grupo, filtro.antiguedad ? "age" : "normal");
   return (
-    <div className={clases}>
-      {ranura.productos.map((p, i) => (
-        <Ficha key={p.id} producto={p} ranura={ranura} seleccion={seleccion} moviendo={moviendo} filtro={filtro} retraso={i * 60}
+    <div className={clases} data-ranura-gemelo={ranura.id} data-compartida={grupo.length > 1 ? '' : undefined}>
+      {visible.map(({producto: p, match}, i) => (
+        <Ficha key={p.id} producto={p} ranura={ranura} seleccion={seleccion} moviendo={moviendo}
+          filtro={filtro} hallado={match} compacto={compacto} retraso={i * 60}
           onClick={(e) => (moviendo ? onRanura(ranura, e) : onProducto(ranura, p, e))} />
       ))}
-      <button type="button" className="gemelo-hueco" aria-label={`Ranura ${ranura.codigo}`} onClick={(e) => onRanura(ranura, e)}>
-        <span className="font-semibold">{ranura.ranura}</span>
-        {ranura.bloqueo_motivo
-          ? <span className="gemelo-bloqueo">Bloqueada · {ranura.bloqueo_motivo}</span>
-          : moviendo && <span>{moviendo.exhibir ? "Exhibir aquí" : "Mover aquí"}</span>}
-      </button>
+      <ResumenRanura codigo={ranura.codigo} bloqueo={ranura.bloqueo_motivo} total={grupo.length} visibles={visible.length}
+        destino={moviendo && (moviendo.exhibir ? "Exhibir aquí" : "Mover aquí")} onAbrir={e => onRanura(ranura, e)}/>
     </div>
   );
 }
 
 export default function MuebleTienda({
-  mueble, cara, origenZoom, editando, ocupado, seleccion, moviendo, filtro,
-  onCara, onVolver, onRanura, onProducto, onEstructura, onEliminar, onEtiquetas, onEditar, onPonerEnPlano,
+  mueble, cara, origenZoom, editando, ocupado, compacto, seleccion, moviendo, filtro,
+  onCara, onRanura, onProducto, onEstructura, onEliminar, onEtiquetas, onEditar,
 }) {
   const lado = ladoDe(mueble, cara);
   const resumen = resumenMuebleTienda(mueble);
   const niveles = [...(lado?.niveles || [])].sort((a, b) => b.nivel - a.nivel);
 
   return (
-    <section className="gemelo-panel gemelo-acercar p-4" style={{ transformOrigin: origenZoom }} aria-label={`Mueble ${mueble.letra}`}>
+    <section className={`gd-frente gemelo-acercar${compacto ? " is-compacto" : ""}`} style={{ transformOrigin: origenZoom }} aria-label={`Mueble ${mueble.letra}`}>
       <div className="mb-3 flex flex-wrap items-center gap-3">
-        <Boton onClick={onVolver} aria-label="Volver al plano"><ChevronLeft size={16} />Plano</Boton>
-        <div className="gemelo-numero flex h-14 w-14 items-center justify-center rounded-xl bg-slate-800 text-3xl text-white">{mueble.letra}</div>
         <div className="min-w-0 flex-1 basis-48">
-          <h2 className="gemelo-numero text-xl text-slate-800">{mueble.nombre || `Mueble ${mueble.letra}`}</h2>
           <div className="text-[13px] text-slate-500">
             {nombreTipoMueble(mueble.tipo)} · {mueble.caras > 1 ? "2 caras · " : ""}{plural(resumen.niveles, "nivel", "niveles")} · {plural(resumen.productos, "producto", "productos")}
           </div>
@@ -95,7 +105,6 @@ export default function MuebleTienda({
         {editando && (
           <div className="gemelo-aparecer flex flex-wrap items-center gap-2">
             <Boton disabled={ocupado} onClick={() => onEditar(mueble)}><Pencil size={14} aria-hidden="true" />Editar</Boton>
-            {!mueble.plano && <Boton disabled={ocupado} onClick={() => onPonerEnPlano(mueble)}><MapPin size={14} aria-hidden="true" />Poner en el plano</Boton>}
             <span className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white py-1 pl-3 pr-1 text-[13px] font-semibold">
               Niveles
               <Boton className="w-10 !px-0" disabled={ocupado} aria-label="Quitar nivel (el de arriba)"
@@ -113,7 +122,7 @@ export default function MuebleTienda({
         <div key={`${mueble.id}:${lado.cara}`} className={mueble.caras > 1 ? "gemelo-girar" : ""}>
           <div className="mb-1.5 text-xs font-semibold text-slate-500">{notaCara(mueble, lado.cara)}</div>
           <div className="overflow-x-auto">
-            <div className="min-w-fit rounded-t-lg border-x-[10px] border-[#8fa3bf] bg-[#f7faff] px-2 pt-1">
+            <div data-gd-niveles className="min-w-fit rounded-t-lg border-x-[10px] border-[#8fa3bf] bg-[#f7faff] px-2 pt-1">
               {niveles.map((nivel) => (
                 <div key={nivel.nivel} className="flex items-stretch gap-2">
                   <div className="flex w-12 flex-none flex-col items-center justify-end pb-3">
@@ -124,7 +133,8 @@ export default function MuebleTienda({
                     style={{ gridTemplateColumns: `repeat(${nivel.ranuras.length}, minmax(92px, 1fr))` }}>
                     {nivel.ranuras.map((r) => (
                       <RanuraTienda key={r.id} ranura={{ ...r, cara: lado.cara, nivel: nivel.nivel, mueble }}
-                        seleccion={seleccion} moviendo={moviendo} filtro={filtro} onRanura={onRanura} onProducto={onProducto} />
+                        seleccion={seleccion} moviendo={moviendo} filtro={filtro} compacto={compacto}
+                        onRanura={onRanura} onProducto={onProducto} />
                     ))}
                   </div>
                   {editando && (
